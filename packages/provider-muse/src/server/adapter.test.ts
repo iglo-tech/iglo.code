@@ -164,10 +164,8 @@ describe("MuseAdapter", () => {
           }),
           modelSelection: MODEL_SELECTION,
           runtimePolicy: harness.defaultRuntimePolicy,
-          agentFeedback: "auto",
         });
         const turnInputJson = JSON.stringify((yield* fake.takeCall("turn/start")).params.input);
-        assert.match(turnInputJson, /feedback/);
         assert.equal(turnInputJson.includes("## iglo.code browser"), browser);
       }
     }).pipe(Effect.scoped, Effect.provide(MUSE_TEST_LAYER)),

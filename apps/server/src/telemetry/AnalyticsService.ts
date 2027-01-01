@@ -52,8 +52,7 @@ interface BufferedAnalyticsEvent {
   readonly tier: SendingTier;
   readonly properties: Readonly<Record<string, unknown>>;
   readonly capturedAt: string;
-  /** Events without an install ID are sent alone and omit the host context. */
-  readonly installId: string | null;
+  readonly installId: string;
 }
 
 /**
@@ -390,13 +389,11 @@ export const make = Effect.gen(function* () {
             batch: events.map((event) => ({
               uuid: event.uuid,
               event: event.event,
-              // An event without an install ID is its own person, so it links to nothing else.
-              distinct_id: event.installId ?? event.uuid,
+              distinct_id: event.installId,
               properties: {
                 ...event.properties,
-                ...(event.installId === null
-                  ? releaseContext
-                  : { ...hostContext, installId: event.installId }),
+                ...hostContext,
+                installId: event.installId,
                 telemetryTier: tier,
               },
               timestamp: event.capturedAt,
@@ -408,13 +405,12 @@ export const make = Effect.gen(function* () {
         ),
     });
 
-  // A batch holds one tier. Events without an install ID go out alone.
+  // A batch holds one tier.
   const takeBatch = Ref.modify(bufferRef, (current) => {
     const first = current[0];
     if (first === undefined) return [current, current] as const;
     let size = 1;
     while (
-      first.installId !== null &&
       size < telemetryConfig.flushBatchSize &&
       current[size]?.tier === first.tier &&
       current[size]?.installId === first.installId
@@ -544,7 +540,7 @@ export const make = Effect.gen(function* () {
             tier,
             capturedAt,
             properties: projected.properties,
-            installId: projected.omitInstallId ? null : installId,
+            installId,
           },
         ];
         const overflow = Math.max(0, next.length - telemetryConfig.maxBufferedEvents);

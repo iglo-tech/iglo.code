@@ -2,7 +2,6 @@
 import * as NodeCrypto from "node:crypto";
 import type { ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 import type { McpToolExposureMode } from "./mcpSession.ts";
-import { AGENT_FEEDBACK_INSTRUCTIONS } from "./runtimeInstructions.ts";
 
 // In the evals only an OpenAI model (GPT-6 Luna) edited files when asked to restyle iglo.code, so
 // only Codex carries this line.
@@ -208,9 +207,11 @@ const T3_PROMPT_START = /^<(?:user_request|t3_code(?:_orchestration)?_instructio
 const T3_PROMPT_INSTRUCTIONS_ENVELOPE =
   /^<t3_code(?:_orchestration)?_instructions>[\s\S]*?<\/t3_code(?:_orchestration)?_instructions>\s*<user_request>(?:\r?\n([\s\S]*)\r?\n|([\s\S]*))<\/user_request>(?=\s*$|\s*<runtime_info>)/d;
 const T3_RUNTIME_START = "<runtime_info>In case you're asked: you are running in iglo.code";
-// iglo.code fork: runtimeInstructions imports this module back, so read its lines only when called.
-const feedbackLines = () =>
-  Object.values(AGENT_FEEDBACK_INSTRUCTIONS).filter((line) => line !== "");
+// Lines earlier versions added while agents could send feedback; resumed ACP sessions still replay them.
+const RETIRED_FEEDBACK_LINES = [
+  "Use `feedback` only when the user asks you to send T3 feedback.",
+  "`feedback` reports are wanted and cheap. Send one, then continue, when a T3 tool or `iglo.code` command fails or gives a wrong result, the user corrects how you use iglo.code, or a T3 capability you looked for is missing. Once per problem; also when the user asks. Only about iglo.code, never the user's code or other tools.",
+];
 
 /** Skips an optional `open...close` section; indexOf keeps the scan linear. */
 const skipSection = (text: string, open: string, close: string): string | null => {
@@ -230,7 +231,7 @@ function isT3RuntimeBlock(text: string): boolean {
     "</pull_request_linking>",
   );
   if (rest === null) return false;
-  const feedback = feedbackLines().find((line) => rest.startsWith(line)) ?? "";
+  const feedback = RETIRED_FEEDBACK_LINES.find((line) => rest.startsWith(line)) ?? "";
   const afterFeedback = rest.slice(feedback.length).trimStart();
   // iglo.code fork: buildRuntimeInstructions can add the memory note and, last, a bot thread's block.
   const memory =

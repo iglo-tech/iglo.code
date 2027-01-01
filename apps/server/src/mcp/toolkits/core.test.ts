@@ -27,7 +27,6 @@ import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { formatAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
-import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -509,7 +508,6 @@ it.effect("only the invocation event distinguishes an HTML preview install failu
   });
   return Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
-    const feedback = yield* ToolFailures.ToolFailures;
     const result = yield* server
       .callTool({
         name: "html_preview",
@@ -524,14 +522,10 @@ it.effect("only the invocation event distinguishes an HTML preview install failu
     const event = yield* Deferred.await(recorded);
     expect(event.errorCode).toBe("orchestration_error_local_browser_install_failed");
     expect(JSON.stringify(event)).not.toMatch(/private/i);
-    expect(feedback.latest(threadId, "html_preview", yield* Clock.currentTimeMillis)).toBe(
-      "orchestration_error",
-    );
   }).pipe(
     Effect.provide(
       McpHttpServer.layerHtmlToolkit.pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-        Layer.provideMerge(ToolFailures.layer),
         Layer.provide(
           Layer.succeed(
             AnalyticsService.AnalyticsService,

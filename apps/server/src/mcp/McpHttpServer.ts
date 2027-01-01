@@ -96,9 +96,6 @@ import { DesktopToolkit } from "./toolkits/desktop/tools.ts";
 import * as DesktopHandlers from "./toolkits/desktop/handlers.ts";
 import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
 import * as PreviewControlsHandlers from "./toolkits/previewControls/handlers.ts";
-import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
-import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
-import * as Feedback from "../feedback/FeedbackService.ts";
 import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
@@ -407,13 +404,11 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   );
   const settingsFlags = serverSettings.getSettings.pipe(
     Effect.map((settings) => ({
-      agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
       memory: settings.memory.enabled,
       threadGroups: settings.threadGroupsEnabled,
     })),
     Effect.orElseSucceed(() => ({
-      agentFeedback: "off" as const,
       workflows: false,
       memory: false,
       threadGroups: false,
@@ -602,7 +597,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     );
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { agentFeedback, workflows, memory, threadGroups } = yield* settingsFlags;
+    const { workflows, memory, threadGroups } = yield* settingsFlags;
     if (limited.client?.linked === true && linksDisabled !== undefined) {
       return linkedEnvironmentsOff;
     }
@@ -621,7 +616,6 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
           ? request.headers[McpInvocationContext.QUESTION_CURSOR_HEADER]
           : undefined,
       linkedEnvironments: linksDisabled === undefined,
-      agentFeedback,
       workflows,
       memory,
       ...(memoryProject === undefined ? {} : { memoryProject }),
@@ -1426,7 +1420,6 @@ const withToolAnalytics =
     if (Option.isNone(analytics)) return yield* registration;
     const registry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
     const threads = yield* Effect.serviceOption(ThreadManagementService.ThreadManagementService);
-    const failures = yield* ToolFailures.ToolFailures;
     const shellOf = (threadId: string) =>
       Option.isNone(threads)
         ? Effect.succeed(null)
@@ -1470,19 +1463,6 @@ const withToolAnalytics =
             yield* Effect.serviceOption(McpInvocationContext.McpInvocationContext),
           );
           const invocation = scope?.thread;
-          if (
-            invocation !== undefined &&
-            "errorCode" in outcome &&
-            outcome.errorCode !== "cancelled"
-          ) {
-            failures.note(
-              invocation.threadId,
-              tool,
-              outcome.errorCode,
-              yield* Clock.currentTimeMillis,
-            );
-          }
-          // Keep feedback deduplication stable. Only the invocation event gets the finer code.
           if (failure.stage !== undefined && outcome.errorCode === "orchestration_error") {
             const route = failure.linked || scope?.client?.linked ? "linked" : "local";
             outcome.errorCode = `orchestration_error_${route}_${failure.stage}`;
@@ -1908,20 +1888,6 @@ export const layerProjectRegistration = servedToolkitRegistration(
 
 const layerProviderToolkit = servedToolkitRegistration(ProviderToolkit, ProviderHandlers.layer);
 
-// Reports may name any tool this server advertises, read when a report arrives.
-const layerFeedbackToolkit = servedToolkitRegistration(
-  FeedbackToolkit,
-  FeedbackHandlers.layer,
-).pipe(
-  Layer.provide(
-    Layer.unwrap(
-      Effect.map(McpServer.McpServer, (server) =>
-        Feedback.layer(() => server.tools.map(({ tool }) => tool.name)),
-      ),
-    ),
-  ),
-);
-
 export const layerAttachmentToolkit = servedToolkitRegistration(
   AttachmentToolkit,
   AttachmentHandlers.layer,
@@ -2011,7 +1977,6 @@ export const layerTools = Layer.mergeAll(
   layerWorkflowToolkit,
   layerAttachmentToolkit,
   layerProjectRegistration,
-  layerFeedbackToolkit,
   layerEnvironmentToolkit,
   layerThemeToolkit,
   layerUsageToolkit,
@@ -2333,7 +2298,5 @@ export const layerMilestoneEvents = Layer.effectDiscard(
 );
 
 export const layer = layerMcpTransport(
-  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents).pipe(
-    Layer.provide(ToolFailures.layer),
-  ),
+  Layer.mergeAll(layerTools, layerToolSearch, layerMilestoneEvents),
 );

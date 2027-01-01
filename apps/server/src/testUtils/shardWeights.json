@@ -66,8 +66,6 @@
   "src/environment/DirectEndpoints.test.ts": 1,
   "src/environment/PrivateNetworkListener.test.ts": 1,
   "src/environment/ServerEnvironment.test.ts": 1.3,
-  "src/feedback/FeedbackReport.test.ts": 1.4,
-  "src/feedback/FeedbackService.test.ts": 4.8,
   "src/git/GitManager.test.ts": 47.7,
   "src/git/GitWorkflowService.test.ts": 2.1,
   "src/git/linkCreatedPullRequest.test.ts": 2.7,

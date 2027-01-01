@@ -2302,10 +2302,6 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
           yield* mcpSessions.read(state.appThreadId),
           { agent: "copilot", cwd: threadCwd, environment },
         );
-        const agentFeedback = yield* host.settings.get.pipe(
-          Effect.map((settings) => settings.agentFeedback.mode),
-          Effect.orElseSucceed(() => "off" as const),
-        );
         const config: SessionConfig = {
           cwd: threadCwd,
           trusted: policy.runtimeMode === "full-access",
@@ -2319,7 +2315,6 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
             mcp === undefined ? undefined : BACKGROUND_WAIT_INSTRUCTIONS,
             buildRuntimeInstructions({
               harness: "GitHub Copilot CLI",
-              agentFeedback: mcp === undefined ? "off" : agentFeedback,
               runtimePolicy: policy,
             }),
           ]

@@ -79,5 +79,5 @@ Your primary server saves preferences such as appearance and default machines ac
 - [Usage, pricing and limits](./usage.md)
 - [Diagnostics, power and issue triage](./diagnostics.md)
 - [CLI reference (`iglo.code`)](./cli.md)
-- [Usage data, agent feedback and diagnostics export](./telemetry.md)
+- [Usage data and diagnostics export](./telemetry.md)
 - [Managed policy](./managed-policy.md)

@@ -166,7 +166,6 @@ describe("T3 device instructions", () => {
     assert.equal(stripT3PromptInstructions(runtimeBlock), "");
     const fullRuntimeBlock = buildRuntimeInstructions({
       harness: "acpRegistry",
-      agentFeedback: "auto",
       runtimePolicy: {
         cwd: "/repo/a",
         workspace: {
@@ -186,11 +185,15 @@ describe("T3 device instructions", () => {
     assert.equal(stripT3PromptInstructions(`Continue.\n${forkRuntimeBlock}`), "Continue.");
     const quotedRuntimeBlock = `${fullRuntimeBlock}\nWhy is this in my prompt?`;
     assert.equal(stripT3PromptInstructions(quotedRuntimeBlock), quotedRuntimeBlock);
-    const quotedWithFeedback = `Please explain this output: ${buildRuntimeInstructions({
-      harness: "acpRegistry",
-      agentFeedback: "on-request",
-    })} Why does it say that?`;
-    assert.equal(stripT3PromptInstructions(quotedWithFeedback), quotedWithFeedback);
+    const quotedInProse = `Please explain this output: ${runtimeBlock} Why does it say that?`;
+    assert.equal(stripT3PromptInstructions(quotedInProse), quotedInProse);
+    // Sessions from before agent feedback was removed replay its line.
+    assert.equal(
+      stripT3PromptInstructions(
+        `Continue.\n${runtimeBlock}\nUse \`feedback\` only when the user asks you to send T3 feedback.`,
+      ),
+      "Continue.",
+    );
     const proseExample = `Explain ${wrappedAcp}`;
     assert.equal(stripT3PromptInstructions(proseExample), proseExample);
 

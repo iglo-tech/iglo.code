@@ -1,4 +1,4 @@
-import { ChartNoAxesColumnIcon, GiftIcon, ServerIcon, SettingsIcon } from "lucide-react";
+import { ChartNoAxesColumnIcon, ServerIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
@@ -7,7 +7,6 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { hasMcpFailuresAtom } from "../../state/presentation";
-import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import {
   SidebarFooter,
@@ -76,7 +75,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const pathname = useLocation({ select: (location) => location.pathname });
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
-  const isWrappedUnopened = useWrappedUnopened();
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const fleetAvailable = useFleetAvailable();
@@ -110,10 +108,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const handleUsageClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/usage" });
-  };
-  const handleWrappedClick = () => {
-    closeMobileSidebar();
-    void navigate({ to: "/wrapped" });
   };
 
   return (
@@ -171,22 +165,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           onClick={handleUsageClick}
         />
       ) : null}
-      <SidebarUtilityItem
-        icon={
-          <>
-            <GiftIcon />
-            {isWrappedUnopened ? (
-              <span
-                aria-hidden
-                className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar"
-              />
-            ) : null}
-          </>
-        }
-        label={gt`Wrapped 2026`}
-        active={pathname === "/wrapped"}
-        onClick={handleWrappedClick}
-      />
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />
     </SidebarMenu>

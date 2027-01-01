@@ -539,43 +539,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
       }),
   );
 
-  it.effect("sends feedback alone, without the install id or host context", () =>
-    Effect.gen(function* () {
-      const batches = yield* sentBy((analytics) =>
-        Effect.gen(function* () {
-          yield* analytics.record("feature.used", { feature: "terminal.open" });
-          // An automatic report never carries text, whatever the caller attaches.
-          yield* analytics.record("agent.feedback", {
-            kind: "bug",
-            subject: "general",
-            userRequested: false,
-            expected: "private text",
-            trace: { turns: 1, entries: [{ turn: 1, type: "user", text: "private text" }] },
-          });
-          yield* analytics.record("feature.used", { feature: "preview.open" });
-          yield* analytics.flush;
-        }),
-      );
-      assert.deepEqual(batches.map(eventNames), [
-        ["feature.used"],
-        ["agent.feedback"],
-        ["feature.used"],
-      ]);
-      assert.deepEqual(batches[1]?.events[0]?.properties, {
-        kind: "bug",
-        subject: "general",
-        userRequested: false,
-        trace: null,
-      });
-      assert.isNull(batches[1]?.installId);
-      assert.deepEqual(Object.keys(batches[1]?.context ?? {}).toSorted(), [
-        "$process_person_profile",
-        "t3CodeVersion",
-        "telemetryChannel",
-      ]);
-    }),
-  );
-
   it.effect("sends nothing when a managed policy or CI turns it off", () =>
     Effect.gen(function* () {
       const record = (analytics: AnalyticsService.AnalyticsService["Service"]) =>

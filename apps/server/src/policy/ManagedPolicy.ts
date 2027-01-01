@@ -79,16 +79,19 @@ export function deniedBy(
 
 /**
  * Settings since removed. A policy that locked one off still applies: links and the MCP gateway
- * become limits, and Simlock pools a locked empty list.
+ * become limits, and Simlock pools a locked empty list. Agent feedback is gone, so its key drops.
  */
 const withRetiredSettings = (document: ManagedPolicyDocument): ManagedPolicyDocument => {
   const {
     linkedEnvironmentsEnabled: links,
     mcpGatewayEnabled: gateway,
     simlockDeviceHostsEnabled: simlock,
+    agentFeedback,
     ...settings
   } = document.settings ?? {};
-  if (links === undefined && gateway === undefined && simlock === undefined) return document;
+  if ([links, gateway, simlock, agentFeedback].every((entry) => entry === undefined)) {
+    return document;
+  }
   const lockedOff = (entry: typeof links) => entry?.locked === true && entry.value === false;
   const limits = {
     ...(lockedOff(links) ? { linkedEnvironments: false } : {}),

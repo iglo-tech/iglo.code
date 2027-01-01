@@ -51,8 +51,5 @@ stays out. Clients load no analytics SDK.
   failures have no denominator. A missing shell can also mean the thread was deleted.
 - An MCP call without a calling thread has `callerProvider` `unknown`. Its `callerOrigin` says how
   it connected: `cli`, `linked` or `mcp_client`.
-- [Feedback](../../apps/server/src/feedback/FeedbackService.ts) gets no install ID or host context.
-  Scrub reports. Conversation text requires preview and explicit send even in Automatic.
-  Off keeps approved feedback local.
 - Before downgrading to a build that ignores saved consent, set and verify
   `IGLO_CODE_TELEMETRY_ENABLED=false`.
