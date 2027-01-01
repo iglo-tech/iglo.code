@@ -77,7 +77,9 @@ it("follows primary server pushes without echoing preferences back into browser 
     await drain();
     expect(getClientSettings().language).toBe("pl");
     expect(getClientSettings().wordWrap).toBe(false);
-    await persistClientSettingsPatch({ advancedTypography: true });
+    // Combined into one save while it waits; the server must get both.
+    void persistClientSettingsPatch({ advancedTypography: true });
+    await persistClientSettingsPatch({ glassOpacity: 90 });
     appAtomRegistry.set(settings, {
       ...DEFAULT_SERVER_SETTINGS,
       clientPreferences: { language: "de" },
@@ -85,6 +87,7 @@ it("follows primary server pushes without echoing preferences back into browser 
     await drain();
     expect(getClientSettings().language).toBe("de");
     expect(getClientSettings().advancedTypography).toBe(true);
+    expect(getClientSettings().glassOpacity).toBe(90);
     expect(getClientSettings().wordWrap).toBe(true);
     expect(persistenceMocks.setClientSettings).not.toHaveBeenCalled();
   } finally {
