@@ -367,6 +367,9 @@ current when an authorized change replaces a decision.
   dispatcher, so upstream's peer-name lookup gate (`peer/PeerNameLookup.ts`) is inert here: peer
   requests resolve through Bun's fetch, `makeFetch` closes nothing, and the tests that prove
   the gate skip under Bun. `__peer-name-lookup` still dispatches from `bin.ts`.
+  Upstream's RPC frame batching (`rpcFrameSocket.ts`) extends `WebSocket` from `ws-rpc` here and is
+  passed to the server in `rpcHttpServer.ts`. Upstream's `NodeWS` import is Bun's shim, and its
+  `websocket` option in `server.ts` stays out.
   Upstream's `NodePtyAdapter` and its node-pty tests stay pruned in `fork-scope.ts`; terminals
   spawn through `BunPtyAdapter`.
   Upstream's Node watcher `apps/server/scripts/dev.ts` (and its test) stays pruned in `fork-scope.ts`;
@@ -1061,7 +1064,9 @@ current when an authorized change replaces a decision.
   [appInit.tsx](../../../apps/web/src/appInit.tsx). A server advertises support by sending
   `clientPreferences`, even when empty. Import non-default browser keys only into missing
   slots under the server write lock. Replace whole values per preference, including empty
-  maps and explicit resets. Read-only sessions keep edits in memory. Manage host accounts
+  maps and explicit resets. Upstream combines patches still waiting to be saved: send the combined
+  patch to the server, and lay waiting patches over preferences a server pushes meanwhile
+  (`withQueuedClientSettingsPatches`). Read-only sessions keep edits in memory. Manage host accounts
   and access through the machine selector in Settings. Keep Fleet read-only.
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
   Keep cards, replies and card actions self-contained. Reject PR and issue references in visible card text before posting to Fleet, including for linked callers.

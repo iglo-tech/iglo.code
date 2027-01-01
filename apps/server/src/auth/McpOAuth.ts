@@ -35,7 +35,7 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
-import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PayloadSigner from "./PayloadSigner.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
@@ -690,7 +690,9 @@ export const layerMcpClientAuthenticator = Layer.effect(
           const hostedAppUrl = Option.getOrUndefined(
             Option.map(requestUrl(request), (url) => url.origin),
           );
-          return environmentAuth.authenticateMcpClient(request).pipe(
+          const keepLinkExpiry =
+            request.headers[McpInvocationContext.KEEP_LINK_EXPIRY_HEADER] !== undefined;
+          return environmentAuth.authenticateMcpClient(request, { keepLinkExpiry }).pipe(
             Effect.zipWith(
               Clock.currentTimeMillis,
               (client, issuedAt): McpInvocationContext.McpInvocationScope => ({
@@ -709,6 +711,7 @@ export const layerMcpClientAuthenticator = Layer.effect(
                   "orchestration",
                   "worktree",
                   "pull-requests",
+                  "issues",
                 ]),
                 issuedAt,
               }),

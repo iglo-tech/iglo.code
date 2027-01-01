@@ -13582,5 +13582,8 @@
   "6158976851be8f9a": "Mantiene disponibles los modelos agotados si su cuota se restablece dentro de estos minutos. Establécelo en 0 para ocultarlos de inmediato.",
   "ca68e4b8fc4b9eed": "uso cuota límite velocidad restablecer no disponible margen ocultar modelos agentes",
   "d46261c01d354c94": "cuota margen minutos restablecer no disponible ocultar modelos",
-  "cc0496faddf2cca5": "Bots, trabajando"
+  "cc0496faddf2cca5": "Bots, trabajando",
+  "3ec291a05872d6fc": "Retener los avisos del teléfono mientras estás en el ordenador",
+  "cfeaffbcbdad649a": "Un turno terminado espera hasta dos minutos y, si lo lees antes, no se envía el aviso. Las aprobaciones, preguntas y fallos avisan al instante.",
+  "9323375520089c56": "móvil teléfono push notificación retraso silencio silenciar leído activo escritorio ausente"
 }

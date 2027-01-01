@@ -9,6 +9,8 @@ import * as Scope from "effect/Scope";
 import * as HttpServer from "effect/http/HttpServer";
 import { WebSocketServer } from "ws-rpc";
 
+import { RPC_WEBSOCKET_OPTIONS } from "./rpcFrameSocket.ts";
+
 /** Keeps the HTTP platform and other upgrades, using npm ws only for RPC. */
 export const layer = (evaluate: () => NodeHttp.Server, options: NodeHttpServer.Options) =>
   Layer.mergeAll(
@@ -26,9 +28,7 @@ export const layer = (evaluate: () => NodeHttp.Server, options: NodeHttpServer.O
                 noServer: true,
                 // Preserve the built-in Bun ws transport's effective message limit.
                 maxPayload: 16 * 1024 * 1024,
-                // With context takeover, ws compresses every message; a threshold
-                // only applies when serverNoContextTakeover is enabled.
-                perMessageDeflate: true,
+                ...RPC_WEBSOCKET_OPTIONS,
               }),
           ),
           (sockets) =>

@@ -13521,5 +13521,8 @@
   "6158976851be8f9a": "Mantém modelos esgotados disponíveis quando a cota reinicia dentro deste número de minutos. Defina como 0 para ocultar imediatamente.",
   "ca68e4b8fc4b9eed": "uso cota limite taxa reinício indisponível tolerância ocultar modelos agentes",
   "d46261c01d354c94": "cota tolerância minutos reinício indisponível ocultar modelos",
-  "cc0496faddf2cca5": "Bots, trabalhando"
+  "cc0496faddf2cca5": "Bots, trabalhando",
+  "3ec291a05872d6fc": "Segurar os alertas do celular enquanto você está no computador",
+  "cfeaffbcbdad649a": "Um turno concluído espera até dois minutos, e ler antes disso cancela o alerta. Aprovações, perguntas e falhas alertam na hora.",
+  "9323375520089c56": "celular móvel push notificação atraso silêncio silenciar lido ativo mesa ausente"
 }

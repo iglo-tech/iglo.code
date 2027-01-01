@@ -14428,5 +14428,8 @@
   "6158976851be8f9a": "Pozostawia wyczerpane modele dostępne, jeśli ich limit zresetuje się w ciągu tylu minut. Ustaw 0, aby ukrywać natychmiast.",
   "ca68e4b8fc4b9eed": "użycie limit kwota reset niedostępne okno karencji ukrywaj modele agenci",
   "d46261c01d354c94": "limit kwota okno karencji minuty reset niedostępne ukrywaj modele",
-  "cc0496faddf2cca5": "Boty, pracują"
+  "cc0496faddf2cca5": "Boty, pracują",
+  "3ec291a05872d6fc": "Wstrzymuj alerty na telefonie, gdy jesteś przy komputerze",
+  "cfeaffbcbdad649a": "Zakończona tura czeka do dwóch minut, a przeczytanie jej wcześniej anuluje alert. Zatwierdzenia, pytania i niepowodzenia alarmują od razu.",
+  "9323375520089c56": "telefon komórka push powiadomienie opóźnienie cisza wycisz przeczytane aktywny biurko nieobecny"
 }

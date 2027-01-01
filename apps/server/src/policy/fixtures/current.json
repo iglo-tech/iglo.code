@@ -62,6 +62,7 @@
     "hiddenThreadTags": { "value": [], "locked": true },
     "hideTaggedThreads": { "value": false, "locked": true },
     "idleBackgroundWorkStopAfterMinutes": { "value": 60, "locked": true },
+    "holdPhoneAlertsAtComputer": { "value": false, "locked": true },
     "idleCompaction": { "value": "off", "locked": true },
     "keepAwakeWhileAgentsWork": { "value": true, "locked": true },
     "localJobs": { "value": { "maxConcurrentJobs": 2, "paused": false }, "locked": true },

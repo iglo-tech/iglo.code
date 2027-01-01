@@ -51,6 +51,7 @@ import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/s
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import { flushSync } from "react-dom";
 import { observeResize } from "~/lib/observeResize";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { preserveReadingPosition } from "~/lib/preserveReadingPosition";
 import { useStableCallback } from "~/hooks/useStableCallback";
 
@@ -561,6 +562,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const restoringThreadPosition = positionedThreadKey !== listIdentityKey;
   const [alignedThreadKey, setAlignedThreadKey] = useState<string | null>(null);
+  const ownerWindow = useOwnerWindow();
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [settlingListIdentity, setSettlingListIdentity] = useState<string | null>(listIdentityKey);
   const [playingAudioRows, setPlayingAudioRows] = useState<ReadonlyMap<HTMLAudioElement, string>>(
@@ -1168,7 +1170,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const scheduleMinimapRefresh = useStableCallback(() => {
     if (minimapRefreshFrameRef.current !== null) return;
     // LegendList recycles row containers before React commits their positions.
-    minimapRefreshFrameRef.current = requestAnimationFrame(() => {
+    minimapRefreshFrameRef.current = ownerWindow.requestAnimationFrame(() => {
       minimapRefreshFrameRef.current = null;
       refreshMinimap();
     });
@@ -1247,7 +1249,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   });
   const cancelAutoLoadSettleFrame = () => {
     if (autoLoadSettleFrameRef.current !== null) {
-      cancelAnimationFrame(autoLoadSettleFrameRef.current);
+      ownerWindow.cancelAnimationFrame(autoLoadSettleFrameRef.current);
       autoLoadSettleFrameRef.current = null;
     }
   };
@@ -1356,7 +1358,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         return undefined;
       }
       cancelAutoLoadSettleFrame();
-      autoLoadSettleFrameRef.current = requestAnimationFrame(() => {
+      autoLoadSettleFrameRef.current = ownerWindow.requestAnimationFrame(() => {
         autoLoadSettleFrameRef.current = null;
         if (historyAutoLoadRef.current.phase === "settling") {
           dispatchHistoryAutoLoadStable("layout-settled");
@@ -1466,9 +1468,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const markLayoutResized = () => {
     layoutResizedRef.current = true;
     if (layoutResizeResetFrameRef.current !== null) {
-      cancelAnimationFrame(layoutResizeResetFrameRef.current);
+      ownerWindow.cancelAnimationFrame(layoutResizeResetFrameRef.current);
     }
-    layoutResizeResetFrameRef.current = requestAnimationFrame(() => {
+    layoutResizeResetFrameRef.current = ownerWindow.requestAnimationFrame(() => {
       layoutResizeResetFrameRef.current = null;
       layoutResizedRef.current = false;
     });
@@ -1738,10 +1740,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
       const laidOutData = list.getState().data;
       if (contentSizeFrame !== null) {
         if (scheduledData === laidOutData) return;
-        cancelAnimationFrame(contentSizeFrame);
+        ownerWindow.cancelAnimationFrame(contentSizeFrame);
       }
       scheduledData = laidOutData;
-      contentSizeFrame = requestAnimationFrame(() => {
+      contentSizeFrame = ownerWindow.requestAnimationFrame(() => {
         contentSizeFrame = null;
         handleContentSizeChanged(laidOutData);
       });
@@ -1761,17 +1763,17 @@ const ConversationTimeline = memo(function ConversationTimeline({
       stopRememberingRelease?.();
       cancelAutoLoadSettleFrame();
       headerSizeRef.current = 0;
-      if (contentSizeFrame !== null) cancelAnimationFrame(contentSizeFrame);
+      if (contentSizeFrame !== null) ownerWindow.cancelAnimationFrame(contentSizeFrame);
       detachViewport?.();
       viewport?.dispose();
       if (viewportRef.current === viewport) viewportRef.current = null;
       setAttachedViewport((current) => (current === viewport ? null : current));
       if (minimapRefreshFrameRef.current !== null) {
-        cancelAnimationFrame(minimapRefreshFrameRef.current);
+        ownerWindow.cancelAnimationFrame(minimapRefreshFrameRef.current);
         minimapRefreshFrameRef.current = null;
       }
       if (layoutResizeResetFrameRef.current !== null) {
-        cancelAnimationFrame(layoutResizeResetFrameRef.current);
+        ownerWindow.cancelAnimationFrame(layoutResizeResetFrameRef.current);
         layoutResizeResetFrameRef.current = null;
       }
       listViewportSizeRef.current = null;

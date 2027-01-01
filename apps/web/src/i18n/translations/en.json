@@ -13022,5 +13022,8 @@
   "6158976851be8f9a": "Keep exhausted models available when their quota resets within this many minutes. Set to 0 to hide immediately.",
   "ca68e4b8fc4b9eed": "usage quota rate limit reset unavailable grace window hide models agents",
   "d46261c01d354c94": "quota grace window minutes reset unavailable hide models",
-  "cc0496faddf2cca5": "Bots, working"
+  "cc0496faddf2cca5": "Bots, working",
+  "3ec291a05872d6fc": "Hold phone alerts while you're at your computer",
+  "cfeaffbcbdad649a": "A finished turn waits up to two minutes, and reading it first skips the alert. Approvals, questions and failures alert right away.",
+  "9323375520089c56": "mobile push notification delay quiet mute read active desk away"
 }

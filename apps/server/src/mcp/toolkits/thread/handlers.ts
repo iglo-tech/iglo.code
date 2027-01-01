@@ -502,6 +502,21 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         );
     }),
   ),
+  thread_delegation_claims: McpToolAccess.writes(
+    (input) =>
+      Effect.gen(function* () {
+        const scope = yield* McpInvocationContext.McpInvocationContext;
+        if (scope.client?.linked !== true)
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "Only a linked environment can review the threads that claim its parents.",
+          });
+        const remote = yield* RemoteDelegation.RemoteDelegation;
+        return yield* remote.delegationClaims(scope, input);
+      }),
+    // The service keeps a fenced link to the threads it started.
+    { linkedCallers: "allowed" },
+  ),
   queue: McpToolAccess.either(
     (input) => input.action === "list" || input.action === "read",
     McpToolAccess.reads((input) =>

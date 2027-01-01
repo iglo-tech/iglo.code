@@ -13817,5 +13817,8 @@
   "6158976851be8f9a": "Behält erschöpfte Modelle verfügbar, wenn ihr Kontingent innerhalb dieser Minuten zurückgesetzt wird. Auf 0 setzen, um sofort auszublenden.",
   "ca68e4b8fc4b9eed": "Nutzung Kontingent Rate Limit Reset nicht verfügbar Kulanzzeit Modelle Agenten ausblenden",
   "d46261c01d354c94": "Kontingent Kulanzzeit Minuten Reset nicht verfügbar Modelle ausblenden",
-  "cc0496faddf2cca5": "Bots, arbeitet"
+  "cc0496faddf2cca5": "Bots, arbeitet",
+  "3ec291a05872d6fc": "Handy-Benachrichtigungen zurückhalten, solange du am Computer bist",
+  "cfeaffbcbdad649a": "Ein fertiger Durchlauf wartet bis zu zwei Minuten. Liest du ihn vorher, entfällt die Benachrichtigung. Genehmigungen, Fragen und Fehler melden sich sofort.",
+  "9323375520089c56": "handy mobil push benachrichtigung verzögerung still stumm gelesen aktiv schreibtisch abwesend"
 }

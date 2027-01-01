@@ -13311,5 +13311,8 @@
   "6158976851be8f9a": "Behåll förbrukade modeller tillgängliga när kvoten återställs inom så här många minuter. Ange 0 för att dölja direkt.",
   "ca68e4b8fc4b9eed": "användning kvot gräns återställ otillgänglig marginal dölj modeller agenter",
   "d46261c01d354c94": "kvot marginal minuter återställ otillgänglig dölj modeller",
-  "cc0496faddf2cca5": "Botar, arbetar"
+  "cc0496faddf2cca5": "Botar, arbetar",
+  "3ec291a05872d6fc": "Håll tillbaka mobilnotiser medan du är vid datorn",
+  "cfeaffbcbdad649a": "En avslutad tur väntar i upp till två minuter, och läser du den först skickas ingen notis. Godkännanden, frågor och fel meddelas direkt.",
+  "9323375520089c56": "mobil telefon push notis fördröjning tyst läst aktiv skrivbord borta"
 }

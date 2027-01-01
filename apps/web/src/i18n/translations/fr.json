@@ -13624,5 +13624,8 @@
   "6158976851be8f9a": "Garde les modèles épuisés disponibles lorsque leur quota se réinitialise dans ce délai. Définissez 0 pour masquer immédiatement.",
   "ca68e4b8fc4b9eed": "utilisation quota limite réinitialisation indisponible délai grâce masquer modèles agents",
   "d46261c01d354c94": "quota délai grâce minutes réinitialisation indisponible masquer modèles",
-  "cc0496faddf2cca5": "Bots, en cours"
+  "cc0496faddf2cca5": "Bots, en cours",
+  "3ec291a05872d6fc": "Retenir les alertes du téléphone quand vous êtes à l’ordinateur",
+  "cfeaffbcbdad649a": "Un tour terminé attend jusqu’à deux minutes, et le lire avant annule l’alerte. Les approbations, questions et échecs alertent tout de suite.",
+  "9323375520089c56": "mobile téléphone push notification délai silencieux muet lu actif bureau absent"
 }
