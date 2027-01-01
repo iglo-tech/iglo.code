@@ -381,6 +381,8 @@ current when an authorized change replaces a decision.
   same way with its `server.ts` wiring; no Windows server ships here.
   Vitest runs under Node. Tests that invoke the server CLI, including document extraction
   and worktree removal, provide `HostProcess.ExecutablePath` from `@t3tools/shared/testing/bunExecutable`.
+  `worktreeRemoval.ts` also reads the error format Bun prints for an uncaught error in its worker
+  (`error: …`, or a bare system error code); upstream matches only Node's.
   Keep mobile module and dependency scans out of the changed-file patch check.
   Executable bundling preserves one shared Effect context, leaves `ws` to Bun's
   compatibility module, and stages file-backed dependencies using the same

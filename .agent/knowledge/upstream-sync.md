@@ -19,6 +19,7 @@ Lessons from past imports. The procedure is the
 - Run `bun apps/server/src/bin.ts --version` right after the merge. An import of a Node-only builtin such as `node:sea` stops the CLI at startup while type checks, lint and unit tests still pass.
 - Fork-only tests break without conflicts when upstream adds a service dependency, a required method or a stricter lint rule. List them by comparing `git ls-files` with `git ls-tree -r --name-only <upstream>`, run them, and run the full pre-push `vp run check`. A check of changed files misses a rule that now fails in an unchanged fork file.
 - Upstream dispatches its `__*` worker commands in `binMain.ts`, which `fork-scope.ts` prunes without a notice. Diff that file between the two upstream revisions and port each new command to `apps/server/src/bin.ts`. A missing one fails only when its worker runs.
+- Upstream code that parses a worker's stderr expects Node's `Error: …` line. Bun prints `error: …`, or only `EACCES: …` for a system error.
 - An upstream test that starts the server with `process.execPath` runs it in Node, and the fork's CLI exits 1 there. Start it with `bun`.
 - When upstream code requires a service the fork removed, the type error can appear far away, where the server or CLI layers are composed. Look in the import for the new use of that service.
 
