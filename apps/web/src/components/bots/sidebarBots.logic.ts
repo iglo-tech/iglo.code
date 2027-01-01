@@ -433,7 +433,9 @@ export function selectWorkingBotThreads(
         for (const id of counted.get(parent) ?? []) {
           if (members.has(id)) represented++;
         }
-        activeChildCount += Math.max(0, parent.runningSubagentCount - represented);
+        // A workflow's agents have their own shells, so only the workflow itself can be missing one.
+        const agents = parent.source.distinctRunningSubagentCount ?? parent.runningSubagentCount;
+        activeChildCount += Math.max(0, agents - represented);
       }
       return {
         thread,

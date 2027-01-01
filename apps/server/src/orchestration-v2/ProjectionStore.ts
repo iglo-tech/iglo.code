@@ -3164,10 +3164,16 @@ function shellStatusFromStoredRunStatus(status: string | null): OrchestrationV2S
 }
 
 function runningSubagentFields(
-  { count, children }: ReturnType<typeof deriveRunningSubagents>,
+  { count, distinct, children }: ReturnType<typeof deriveRunningSubagents>,
   pending: OrchestrationV2ThreadShell["pendingBackgroundTasks"],
 ) {
-  if (count > 0) return { runningSubagentCount: count, runningSubagentChildren: children };
+  if (count > 0) {
+    return {
+      runningSubagentCount: count,
+      ...(distinct === count ? {} : { distinctRunningSubagentCount: distinct }),
+      runningSubagentChildren: children,
+    };
+  }
   return pending?.some((task) => task.kind === "subagent") ? { runningSubagentCount: 0 } : {};
 }
 

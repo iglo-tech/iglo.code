@@ -2315,6 +2315,10 @@ it.effect(
           assert.equal(shell?.status, "running");
           assert.deepEqual(shell?.pendingBackgroundTasks, []);
           assert.equal(shell?.runningSubagentCount, count || undefined);
+          assert.equal(
+            shell?.distinctRunningSubagentCount,
+            count === children.length ? undefined : children.length,
+          );
           assert.sameMembers([...(shell?.runningSubagentChildren ?? [])], [...children]);
         }
       });

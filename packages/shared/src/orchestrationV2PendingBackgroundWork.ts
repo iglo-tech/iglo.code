@@ -468,7 +468,7 @@ export function deriveRunningSubagents(input: {
 }) {
   const children: Array<ThreadId | ScopedThreadRef> = [];
   if (rollbackEndedBackgroundWork(input)) {
-    return { count: 0, children };
+    return { count: 0, distinct: 0, children };
   }
 
   const byTaskId = new Map<string, SubagentTarget>();
@@ -516,7 +516,7 @@ export function deriveRunningSubagents(input: {
   }
   let count = 0;
   for (const live of liveByAgent.values()) count += live;
-  return { count, children };
+  return { count, distinct: liveByAgent.size, children };
 }
 
 export function pullRequestWatchTaskId(

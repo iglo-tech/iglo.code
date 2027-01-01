@@ -60,6 +60,7 @@ export type UpdateActiveThreadShell = Pick<
   | "delegateQuotaPaused"
   | "pendingBackgroundTasks"
   | "runningSubagentCount"
+  | "distinctRunningSubagentCount"
   | "runningSubagentChildren"
   | "archivedAt"
   | "deletedAt"
@@ -85,7 +86,8 @@ export function isThreadRunningForUpdate(thread: UpdateActiveThreadShell): boole
   return (
     thread.archivedAt === null &&
     thread.runningSubagentChildren !== undefined &&
-    (thread.runningSubagentCount ?? 0) > thread.runningSubagentChildren.length
+    (thread.distinctRunningSubagentCount ?? thread.runningSubagentCount ?? 0) >
+      thread.runningSubagentChildren.length
   );
 }
 

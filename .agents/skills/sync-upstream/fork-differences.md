@@ -47,6 +47,9 @@ current when an authorized change replaces a decision.
   so runs journaled before it existed replay the same way.
   A turn whose result is lost here ends `unknown` and is stopped before the fallback. A linked
   machine out of reach ends `unreadable` after upstream's repeated reads, and its turn is left alone.
+- **Workflow agents in running counts.** Upstream's `runningSubagentCount` counts a workflow's agents,
+  each of which has its own shell. Code that subtracts child threads from the count (bot sidebar,
+  `isThreadRunningForUpdate`) reads the fork's `distinctRunningSubagentCount`, which counts a workflow once.
 - **Workflow visibility.** Preserve the collapsed, project-scoped Workflows shelf and its
   live subscription beyond the history window. A run belongs to its subject's project,
   else its step threads', else the one it was started from (`originProjectId`, which
