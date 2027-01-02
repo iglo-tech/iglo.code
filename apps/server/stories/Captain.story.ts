@@ -932,6 +932,7 @@ describe("Spec: Captains", () => {
         Story.emit(
           Provider.turnFailed(captain, { class: "usage_limit", message: "Usage limit reached" }),
         ),
+        Story.emit(Provider.commandItem(logout, { id: "build", command: "make" })),
         Story.advance("6 hours"),
         Story.emit(Provider.assistantMessage(logout, "Logout fixed.")),
         Story.emit(Provider.turnCompleted(logout)),

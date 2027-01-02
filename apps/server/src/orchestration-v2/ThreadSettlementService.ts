@@ -603,6 +603,8 @@ export const make = Effect.gen(function* () {
         if (settlesWithoutTimer(thread)) {
           if (isSnoozed(thread, nowMs)) return null;
           if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
+          // Settling is refused then, which would log a warning on every sweep.
+          if ((yield* orchestrator.botIncident(thread.id)) !== undefined) return null;
           // The store returns a subagent once its parent is done, or once its own run ended and
           // the parent holds its result. A task delegated from a linked environment has no parent
           // here, so it settles once its own work is done. Neither runs its own lookup.
@@ -632,6 +634,7 @@ export const make = Effect.gen(function* () {
         if (settledAt === null) return thread;
         // A terminal still running a program keeps its thread open; a later sweep settles it.
         if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
+        if ((yield* orchestrator.botIncident(thread.id)) !== undefined) return null;
         const uuid = yield* random.uuidV4();
         yield* orchestrator.dispatch({
           type: "thread.auto-settle",

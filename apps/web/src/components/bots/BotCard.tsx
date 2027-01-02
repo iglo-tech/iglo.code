@@ -5,7 +5,13 @@ import { BotCardSnooze, BotCardWakeTime, type CardMove } from "./BotCardSnooze";
 import { inlineCardSource, plainCardText } from "./botCardText";
 import { randomUUID } from "../../lib/utils";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import type { BotCardRecord, BotCardActionKind } from "@t3tools/contracts/bots";
+import {
+  isStuckSetupCard,
+  stuckCardRunId,
+  type BotCardRecord,
+  type BotCardActionKind,
+} from "@t3tools/contracts/bots";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import {
@@ -13,8 +19,10 @@ import {
   ChevronRightIcon,
   EllipsisIcon,
   PlusIcon,
+  RotateCcwIcon,
   MessagesSquareIcon,
 } from "lucide-react";
+import { BotModelPicker } from "./BotPickers";
 import { BotComment, type CommentFocus } from "./BotComment";
 import { observeSelectionActions } from "~/lib/selectionActions";
 import { Fragment, useId, useRef, useEffect, useState } from "react";
@@ -91,6 +99,8 @@ export function BotCard({
   const [busy, setBusy] = useState<BotCardActionKind | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showContext, setShowContext] = useState(false);
+  const [model, setModel] = useState<ModelSelection | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const actions = {
     explain: gt`Explain`,
     describe: gt`Describe`,
@@ -292,6 +302,15 @@ export function BotCard({
     if (result) setExpanded(result.enrichment.id);
     setBusy(null);
   };
+  const retry = async () => {
+    setRetrying(true);
+    await commands.answer({
+      cardId: card.id,
+      answer: {},
+      resume: model === null ? {} : { modelSelection: model },
+    });
+    setRetrying(false);
+  };
   return (
     <article
       ref={article}
@@ -400,6 +419,23 @@ export function BotCard({
             </RadioGroup>
           ) : (
             items
+          )}
+          {stuckCardRunId(card) !== undefined && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" disabled={locked || retrying} onClick={() => void retry()}>
+                {retrying ? <Spinner /> : <RotateCcwIcon />}
+                {gt`Retry`}
+              </Button>
+              {!isStuckSetupCard(card) && (
+                <BotModelPicker
+                  role="worker"
+                  machine={card.environmentId}
+                  value={model}
+                  onChange={setModel}
+                  emptyLabel={gt`Choose another model`}
+                />
+              )}
+            </div>
           )}
           <div className="flex flex-wrap gap-1 text-muted-foreground">
             {(["explain", "describe", "recommend", "visualize"] as const).map((action) => (

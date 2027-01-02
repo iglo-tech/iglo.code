@@ -39,6 +39,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -66,6 +67,7 @@ import {
 import { followUpOwnerRun } from "../orchestration-v2/CommandPolicy.ts";
 import { DispatchModeLimit } from "../orchestration-v2/DispatchModeLimit.ts";
 import { refusedMessageNotice } from "../orchestration-v2/NotificationMailbox.ts";
+import { standstillNoticeKey, waitsForOwnerNotice } from "../orchestration-v2/stuckWork.ts";
 import { hasReleasableDelegationClaim } from "../orchestration-v2/remoteDelegatedTask.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -94,6 +96,10 @@ const REFUSAL_WATCH_LIMIT = Duration.hours(24);
 const FOLLOW_MAX_BACKOFF = Duration.minutes(5);
 /** A follower that hits this many defects in a row fails its task instead of retrying. */
 const FOLLOW_MAX_DEFECTS = 3;
+/** A linked machine that drops out for less than this is not recorded as unreachable. */
+const UNREACHABLE_GRACE_MS = 5 * 60 * 1_000;
+/** How long a task that waits for its owner, or for a usage limit, waits between two looks. */
+const STANDSTILL_LOOK = Duration.seconds(60);
 /** How a follower retries; tests step it by hand. */
 export const FollowRetrySchedule = Context.Reference<Schedule.Schedule<unknown>>(
   "t3/peer/RemoteDelegation/FollowRetrySchedule",
@@ -1205,6 +1211,72 @@ const make = Effect.gen(function* () {
     }
   });
 
+  /** Tells the parent once that the task's thread there stopped and its owner has the card. */
+  const tellWaitsForOwner = Effect.fn("RemoteDelegation.tellWaitsForOwner")(function* (
+    parentThreadId: ThreadId,
+    taskId: NodeId,
+    runId: RunId,
+  ) {
+    const { thread, task } = yield* readTask(parentThreadId, taskId);
+    const remote = task?.remoteChild;
+    if (remote === undefined || task?.result !== null) return;
+    if (thread.archivedAt !== null || thread.deletedAt !== null) return;
+    const key = standstillNoticeKey(taskId, runId);
+    yield* threads.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(`server:${key}`),
+      threadId: parentThreadId,
+      messageId: MessageId.make(`message:${key}`),
+      text: waitsForOwnerNotice(taskId),
+      notification: {
+        source: { kind: "delegated_task", taskIds: [taskId] },
+        ...(task.runId === null ? {} : { sourceRunId: task.runId }),
+        outcome: "updated",
+        summary: "Delegated task waits for the owner",
+        threads: [
+          {
+            environmentId: remote.environmentId,
+            threadId: remote.threadId,
+            ...(remote.title === undefined ? {} : { title: remote.title }),
+          },
+        ],
+      },
+      attachments: [],
+      dispatchMode: { type: "queue_after_active" },
+      createdBy: "agent",
+      creationSource: "server",
+    });
+  });
+
+  /**
+   * Records how long the machine that runs a bot's task has not answered, for the owner's card.
+   * After a restart the time recorded before it stays.
+   */
+  const recordReachability = Effect.fn("RemoteDelegation.recordReachability")(
+    function* (parentThreadId: ThreadId, taskId: NodeId, failedSince: DateTime.Utc | null) {
+      const { task } = yield* readTask(parentThreadId, taskId);
+      const remote = task?.remoteChild;
+      if (remote === undefined || task?.result !== null) return;
+      const known = remote.unreachableSince;
+      if (failedSince === null && known === undefined) return;
+      if (failedSince !== null && (yield* threads.owningBotId(parentThreadId)) === undefined)
+        return;
+      yield* threads.dispatch({
+        type: "delegated_task.remote.reachability",
+        commandId: CommandId.make(`command:remote-task-reachability:${yield* random.uuidV4()}`),
+        parentThreadId,
+        taskId,
+        unreachableSince: failedSince === null ? null : (known ?? DateTime.formatIso(failedSince)),
+      });
+    },
+    // The follower goes on without the note; its next look writes it.
+    Effect.tapCause((cause) =>
+      Effect.logWarning("remote-delegation.reachability-not-recorded", { cause }),
+    ),
+    Effect.exit,
+    Effect.map(Exit.isSuccess),
+  );
+
   /** Answers sent while their task was still open here. `record` makes a task of the answer's run. */
   const lateAnswers: Array<{
     readonly taskId: NodeId;
@@ -1248,8 +1320,28 @@ const make = Effect.gen(function* () {
       const noDefect = Effect.sync(() => {
         defects = 0;
       });
+      let failedSince: DateTime.Utc | undefined;
+      // Unknown until the first answer or the first record, as a restart forgets what was written.
+      let recorded: "reachable" | "unreachable" | undefined;
+      const answered = Effect.gen(function* () {
+        failedSince = undefined;
+        if (recorded === "reachable") return;
+        if (yield* recordReachability(parentThreadId, taskId, null)) recorded = "reachable";
+      });
+      const unanswered = Effect.gen(function* () {
+        const now = yield* DateTime.now;
+        failedSince ??= now;
+        if (
+          recorded === "unreachable" ||
+          DateTime.toEpochMillis(now) - DateTime.toEpochMillis(failedSince) < UNREACHABLE_GRACE_MS
+        )
+          return;
+        if (yield* recordReachability(parentThreadId, taskId, failedSince))
+          recorded = "unreachable";
+      });
       return followOnce(parentThreadId, taskId, questions).pipe(
         Effect.tap(noDefect),
+        Effect.tap((done) => (done ? Effect.void : answered)),
         // `false` means it is still running there: follow again straight away.
         Effect.repeat({ while: (done) => !done }),
         Effect.catchTags({
@@ -1262,7 +1354,7 @@ const make = Effect.gen(function* () {
             yield* complete(parentThreadId, taskId, "failed", reason, "stopped", stopCount);
           }),
         }),
-        Effect.tapError(() => noDefect),
+        Effect.tapError(() => Effect.andThen(noDefect, unanswered)),
         Effect.tapDefect(() =>
           Effect.sync(() => {
             defects += 1;
@@ -1375,8 +1467,10 @@ const make = Effect.gen(function* () {
         {
           threadId: remote.threadId,
           ...(remote.runId === undefined ? {} : { runId: remote.runId }),
-          // A queued run is looked at again soon to see it start.
-          timeoutMs: pending ? PENDING_WAIT_MS : FOLLOW_WAIT_MS,
+          // A queued run is looked at again soon to see it start, and a machine that was
+          // unreachable to record that it answers.
+          timeoutMs:
+            pending || remote.unreachableSince !== undefined ? PENDING_WAIT_MS : FOLLOW_WAIT_MS,
           // A thread there whose run ended may still be waiting on its own
           // tasks to wake it for the answer, which a task here waits for too.
           // An older peer ignores this and reports the run alone.
@@ -1438,6 +1532,12 @@ const make = Effect.gen(function* () {
       return yield* settled(parentThreadId, taskId);
     }
     if (!isTerminal(waited.status)) return false;
+    if (waited.standsStillFor !== undefined) {
+      if (waited.standsStillFor === "owner")
+        yield* tellWaitsForOwner(parentThreadId, taskId, waited.runId);
+      yield* endedHere.pipe(Effect.timeoutOption(STANDSTILL_LOOK));
+      return false;
+    }
     // A peer without `runScopedThreadWait` names the thread's latest answer, which may be another
     // open follow-up's run or its restart, and no run id here names a restart. While another task
     // shares the thread, this task's answer is then its own run's latest restart, the one waited on.

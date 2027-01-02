@@ -117,6 +117,7 @@ import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { checkOutput, outputRequestProblem, wasCutOwingOutput } from "./runOutput.ts";
+import { continuedRunId } from "./stuckWork.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 
@@ -220,6 +221,7 @@ function existingThreadIdsForCommand(
     case "delegated_task.remote.request":
     case "delegated_task.remote.complete":
     case "delegated_task.remote.start":
+    case "delegated_task.remote.reachability":
     case "delegated_task.remote.stop":
       return [command.parentThreadId];
     case "thread.created.record":
@@ -747,6 +749,9 @@ export interface ThreadManagementServiceShape {
   readonly delegatedTaskResultPending: Orchestrator.OrchestratorV2["Service"]["delegatedTaskResultPending"];
   readonly delegatedWaitState: Orchestrator.OrchestratorV2["Service"]["delegatedWaitState"];
   readonly recoveredQuestionPending: Orchestrator.OrchestratorV2["Service"]["recoveredQuestionPending"];
+  readonly owningBotId: Orchestrator.OrchestratorV2["Service"]["owningBotId"];
+  readonly botStandstill: Orchestrator.OrchestratorV2["Service"]["botStandstill"];
+  readonly botIncident: Orchestrator.OrchestratorV2["Service"]["botIncident"];
   readonly streamStoredEvents: Orchestrator.OrchestratorV2["Service"]["streamStoredEvents"];
   readonly streamStoredEventsFrom: Orchestrator.OrchestratorV2["Service"]["streamStoredEventsFrom"];
   readonly streamDomainEvents: Orchestrator.OrchestratorV2["Service"]["streamDomainEvents"];
@@ -1806,7 +1811,7 @@ const make = Effect.gen(function* () {
       let questionPending = false;
       while (input.runId !== undefined) {
         const next = follows(latest)
-          ? chain.find((candidate) => candidate.restartContinuationOfRunId === latest.id)
+          ? chain.find((candidate) => continuedRunId(candidate) === latest.id)
           : undefined;
         if (next !== undefined && !followed.has(next.id)) {
           followed.add(next.id);
@@ -1936,7 +1941,8 @@ const make = Effect.gen(function* () {
       if (input.runId !== undefined) {
         const continued = new Set([anchorRun.id]);
         for (const runId of continued) {
-          const sourceId = runsById.get(runId)?.restartContinuationOfRunId;
+          const continuation = runsById.get(runId);
+          const sourceId = continuation === undefined ? undefined : continuedRunId(continuation);
           const source = sourceId === undefined ? undefined : runsById.get(sourceId);
           if (source === undefined) continue;
           for (const ownerId of restartContinuedRunIds(source)) continued.add(ownerId);
@@ -1948,12 +1954,11 @@ const make = Effect.gen(function* () {
       // Wakes without a source still need the restart heuristic below.
       let wakesAreOthers = false;
       for (const run of laterRuns) {
-        if (run.restartContinuationOfRunId !== undefined) {
-          const source = runsById.get(run.restartContinuationOfRunId);
+        const sourceId = continuedRunId(run);
+        if (sourceId !== undefined) {
+          const source = runsById.get(sourceId);
           wakesAreOthers =
-            source === undefined
-              ? dropped.has(run.restartContinuationOfRunId)
-              : !continuesKeptWork(source);
+            source === undefined ? dropped.has(sourceId) : !continuesKeptWork(source);
           if (wakesAreOthers) dropped.add(run.id);
           continue;
         }
@@ -3389,6 +3394,9 @@ const make = Effect.gen(function* () {
     delegatedTaskResultPending: orchestrator.delegatedTaskResultPending,
     delegatedWaitState: orchestrator.delegatedWaitState,
     recoveredQuestionPending: orchestrator.recoveredQuestionPending,
+    owningBotId: orchestrator.owningBotId,
+    botStandstill: orchestrator.botStandstill,
+    botIncident: orchestrator.botIncident,
     streamStoredEvents: orchestrator.streamStoredEvents,
     streamStoredEventsFrom: orchestrator.streamStoredEventsFrom,
     streamDomainEvents: orchestrator.streamDomainEvents,

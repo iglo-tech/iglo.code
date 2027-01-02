@@ -37,6 +37,8 @@ export interface StoryProviderConfig {
   readonly scriptEnsureThread?: boolean;
   readonly scriptResumeThread?: boolean;
   readonly scriptNativeTurnKept?: boolean;
+  /** The first `startTurn` opens the session, as Claude's does. */
+  readonly opensOnFirstTurn?: boolean;
   readonly supportsResumeTurn?: boolean;
   readonly reportsSteerAcceptance?: boolean;
   readonly reportsLaunchNoticeReads?: boolean;
@@ -184,17 +186,22 @@ export const make = (input: {
         });
       };
 
+      let opening = input.config.opensOnFirstTurn === true;
+      const providerSession = makeProviderSession(session.providerSessionId, now, {
+        driver,
+        providerInstanceId: instanceId,
+        cwd: session.runtimePolicy.cwd ?? "/story",
+        model: session.modelSelection.model,
+        capabilities,
+      });
+
       return {
         instanceId,
         driver,
         providerSessionId: session.providerSessionId,
-        providerSession: makeProviderSession(session.providerSessionId, now, {
-          driver,
-          providerInstanceId: instanceId,
-          cwd: session.runtimePolicy.cwd ?? "/story",
-          model: session.modelSelection.model,
-          capabilities,
-        }),
+        get providerSession() {
+          return opening ? { ...providerSession, startupPhase: "launch" } : providerSession;
+        },
         prefersMessageReferences: input.config.prefersMessageReferences === true,
         supportsRestartSteerReceipts: () => driver === "codex",
         reportsSteerAcceptance: input.config.reportsSteerAcceptance === true,
@@ -295,6 +302,7 @@ export const make = (input: {
             ),
             raw: turn,
           });
+          opening = false;
           yield* command?.onSend ?? turn.onPromptOffer ?? Effect.void;
           rememberTurn(turn, startedAt, command !== undefined);
         }),

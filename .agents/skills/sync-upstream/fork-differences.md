@@ -211,6 +211,12 @@ current when an authorized change replaces a decision.
 - **Bot task cost report.** `apps/server/scripts/bot-task-usage.ts` sums
   `turnTokenUsage` per bot task. It shares `recordedTurnTotals` and
   `readFleetConnection` with the server.
+- **Stuck work.** A turn that never starts or falls silent is stopped and retried once on the same
+  model (`orchestration-v2/stuckWork.ts`, the watch in `ProviderSessionManager`,
+  `RestartContinuation`). A bot's work that still stands still gets one owner card
+  (`bots/StuckWork.ts`), also for usage limits and unreachable linked machines. Fork fields:
+  `stallRetryOfRunId`, `unreachableSince`, `inputStreaming` on `turn_item.updated`. See
+  [stuck-work.md](../../../.agent/knowledge/stuck-work.md).
 - **Composer machine picker.** The machine chip sits beside the model picker
   ([ComposerMachinePicker.tsx](../../../apps/web/src/components/chat/ComposerMachinePicker.tsx)),
   not in the context strip under the composer: on a new thread it picks where the

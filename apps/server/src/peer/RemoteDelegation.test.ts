@@ -22,6 +22,8 @@ import type { RepositoryIdentity } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE,
+  type OrchestrationV2BotThread,
+  type OrchestrationV2DomainEvent,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
@@ -145,6 +147,8 @@ interface BoxThread {
   readonly executedModel: Ref.Ref<string | null>;
   /** The run each wait asked for, in order. */
   readonly waitedFor: Ref.Ref<ReadonlyArray<RunId | undefined>>;
+  /** One element for each wait that arrives there. */
+  readonly waits: Queue.Queue<void>;
   /** The thread's run ends with a task of its own still running, whose result wakes it again. */
   readonly nested: Ref.Ref<boolean>;
   /** Completed once a wait there blocks on that task. */
@@ -153,6 +157,8 @@ interface BoxThread {
   readonly nestedSettled: Deferred.Deferred<void>;
   /** Waiting there fails with this, as a thread deleted there does. */
   readonly gone: Ref.Ref<boolean>;
+  /** Its failed run waits for the owner of the bot it works for. */
+  readonly standsStill: Ref.Ref<boolean>;
   readonly interrupted: Ref.Ref<number>;
   /** What each interrupt or stop there did, once per command id. */
   readonly stops: Ref.Ref<ReadonlyArray<"interrupt" | "thread.stop" | "delegated-tasks">>;
@@ -199,10 +205,12 @@ const makeBoxThread = Effect.gen(function* () {
     nestedRunId: yield* Ref.make(boxWakeRunId),
     executedModel: yield* Ref.make<string | null>(null),
     waitedFor: yield* Ref.make<ReadonlyArray<RunId | undefined>>([]),
+    waits: yield* Queue.unbounded<void>(),
     nested: yield* Ref.make(false),
     nestedWaiting: yield* Deferred.make<void>(),
     nestedSettled: yield* Deferred.make<void>(),
     gone: yield* Ref.make(false),
+    standsStill: yield* Ref.make(false),
     interrupted: yield* Ref.make(0),
     stops: yield* Ref.make<ReadonlyArray<"interrupt" | "thread.stop" | "delegated-tasks">>([]),
     runless: yield* Ref.make(false),
@@ -456,6 +464,7 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
     waitForThread: (input) =>
       Effect.gen(function* () {
         yield* Ref.update(thread.waitedFor, (seen) => [...seen, input.runId]);
+        yield* Queue.offer(thread.waits, undefined);
         // A thread with no run has nothing to wait for.
         if (yield* Ref.get(thread.runless)) {
           return { threadId: input.threadId, run: null, timedOut: false };
@@ -774,6 +783,19 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
           there(requireThreadRecords(threadId), (real) =>
             real.getThreadRecords(threadId, kinds, options),
           ),
+        botStandstill: (threadId) =>
+          Effect.gen(function* () {
+            const shell = yield* shellOf(threadId);
+            if (shell === null || !(yield* Ref.get(thread.standsStill))) return undefined;
+            return {
+              botId: "bot",
+              thread: idleThreadProjection(shell).thread,
+              run: runOf("failed"),
+              failure: null,
+              resumes: false,
+              task: undefined,
+            };
+          }),
         getRunCount: (threadId) =>
           there(mocked.getRunCount(threadId), (real) => real.getRunCount(threadId)),
         waitForThread: (input) =>
@@ -1130,6 +1152,7 @@ const parentScope: McpInvocationContext.McpInvocationScope = {
 const seedParent = (
   laptopEnv: Effect.Success<ReturnType<typeof makeLaptop>>,
   parentModelSelection: ModelSelection = modelSelection,
+  bot?: OrchestrationV2BotThread,
 ) =>
   Effect.gen(function* () {
     const now = yield* DateTime.now;
@@ -1147,6 +1170,7 @@ const seedParent = (
       interactionMode: "default",
       branch: null,
       worktreePath: null,
+      ...(bot === undefined ? {} : { bot }),
     });
     yield* laptopEnv.sink.write({
       commandId: CommandId.make("command:seed:laptop-parent"),
@@ -1320,6 +1344,7 @@ const setupDelegation = (options?: {
   readonly access?: AuthMcpClientAccess;
   readonly parentModelSelection?: ModelSelection;
   readonly startRemote?: boolean;
+  readonly bot?: OrchestrationV2BotThread;
   readonly box?: BoxOptions;
 }) =>
   Effect.gen(function* () {
@@ -1332,7 +1357,7 @@ const setupDelegation = (options?: {
     const a = yield* makeLaptop(database, offers);
     if (options?.startRemote) yield* a.remote.start();
     yield* linkTo(a.links, b, options?.access ?? "full-access");
-    yield* seedParent(a, options?.parentModelSelection);
+    yield* seedParent(a, options?.parentModelSelection, options?.bot);
     return { thread, b, offers, database, a };
   });
 
@@ -3066,6 +3091,114 @@ it.effect("a follow-up keeps its own answer when an older box names another's re
         status: "completed",
         result: "The slow suite passes too.",
       });
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+const isUnreachable = (event: OrchestrationV2DomainEvent) =>
+  event.type === "subagent.updated" && event.payload.remoteChild?.unreachableSince !== undefined;
+
+const passTurns = Effect.repeat(Effect.yieldNow, { times: 1_000 });
+
+it.effect("a task that waits for its owner there tells its parent once and stays open", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { thread, a } = yield* setupDelegation({ bot: { botId: "bot", brief: "" } });
+      const delegated = yield* delegateToBox(a);
+      expect(yield* Ref.get(thread.delegatedFrom)).toMatchObject({ botId: "bot" });
+      yield* Ref.set(thread.status, "failed");
+      yield* Ref.set(thread.standsStill, true);
+      yield* Deferred.succeed(thread.finished, undefined);
+      yield* a.orchestrator
+        .streamStoredEventsFrom({
+          threadId: parentThreadId,
+          afterSequence: 0,
+          eventType: "message.updated",
+        })
+        .pipe(
+          Stream.filter(
+            ({ event }) =>
+              event.type === "message.updated" &&
+              event.payload.text.includes("waits for the owner"),
+          ),
+          Stream.runHead,
+        );
+      yield* Queue.take(thread.waits);
+      const look = Effect.fnUntraced(function* () {
+        yield* passTurns;
+        yield* TestClock.adjust("60 seconds");
+        yield* Queue.take(thread.waits);
+      });
+      yield* look();
+      yield* look();
+      const parent = yield* a.orchestrator.getThreadProjection(parentThreadId);
+      expect(
+        parent.messages.filter(({ text }) => text.includes("waits for the owner")),
+      ).toHaveLength(1);
+      expect(parent.subagents[0]?.result).toBeNull();
+
+      // The owner pressed Retry, and the work finished.
+      yield* Ref.set(thread.standsStill, false);
+      yield* Ref.set(thread.status, "completed");
+      yield* Ref.set(thread.reply, "All green.");
+      yield* look();
+      expect(yield* taskResult(a, delegated.taskId)).toMatchObject({
+        status: "completed",
+        result: expect.stringContaining("All green."),
+      });
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("records since when the machine of a bot's task does not answer, until it does", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const thread = yield* makeBoxThread;
+      const b = yield* serveBox(thread);
+      const offers = yield* SubscriptionRef.make<
+        ReadonlyArray<ProviderContinuationRequests.ProviderContinuationRequest>
+      >([]);
+      const database = yield* SqlitePersistence.layerMemory.pipe(Layer.build);
+      const retries = yield* steppedRetries;
+      const a = yield* makeLaptop(database, offers).pipe(
+        Effect.provideService(RemoteDelegation.FollowRetrySchedule, retries.schedule),
+      );
+      yield* linkTo(a.links, b, "full-access");
+      yield* seedParent(a, modelSelection, { botId: "bot", brief: "" });
+      yield* Ref.set(
+        thread.afterLaunch,
+        Ref.set(b.descriptor, descriptorOf("environment-elsewhere", "Elsewhere")),
+      );
+      yield* delegateToBox(a);
+      yield* Queue.take(retries.failed);
+      const since = a.projections
+        .getThreadRecords(parentThreadId, ["subagents"])
+        .pipe(Effect.map(({ subagents }) => subagents[0]?.remoteChild?.unreachableSince));
+      const failedAt = yield* DateTime.now;
+      expect(yield* since).toBeUndefined();
+      for (const wait of ["6 minutes", "30 minutes"] as const) {
+        yield* TestClock.adjust(wait);
+        yield* Queue.offer(retries.retry, undefined);
+        yield* Queue.take(retries.failed);
+        expect(yield* since).toBe(DateTime.formatIso(failedAt));
+      }
+
+      yield* Ref.set(b.descriptor, box);
+      yield* Queue.offer(retries.retry, undefined);
+      yield* Queue.take(thread.waits);
+      yield* TestClock.adjust("15 seconds");
+      yield* a.orchestrator
+        .streamStoredEventsFrom({
+          threadId: parentThreadId,
+          afterSequence: 0,
+          eventType: "subagent.updated",
+        })
+        .pipe(
+          Stream.dropWhile(({ event }) => !isUnreachable(event)),
+          Stream.filter(({ event }) => !isUnreachable(event)),
+          Stream.runHead,
+        );
+      expect(yield* since).toBeUndefined();
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

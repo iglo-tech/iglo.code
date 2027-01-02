@@ -1,5 +1,5 @@
 import { CommandId, MessageId, ThreadId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { BotAttachment, BotRecord, BotTarget } from "@t3tools/contracts/bots";
+import type { BotAttachment, BotRecord, BotRunResume, BotTarget } from "@t3tools/contracts/bots";
 import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import type { BotReplyTo } from "@t3tools/contracts/composerContext";
 import { BOT_BRIEF_MAX_LENGTH } from "@t3tools/contracts/orchestrationV2";
@@ -25,6 +25,7 @@ import {
   attachmentIsPendingUpload,
   validateAttachmentLimits,
 } from "../orchestration-v2/AttachmentClaims.ts";
+import { RETRY_PROMPT } from "../orchestration-v2/stuckWork.ts";
 import { ThreadLaunchService } from "../orchestration-v2/ThreadLaunchService.ts";
 import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import { makeAttachmentSender } from "../orchestration-v2/ThreadMessageIntake.ts";
@@ -36,6 +37,7 @@ import { ProjectService } from "../project/ProjectService.ts";
 import type { DocumentText } from "../provider/DocumentText.ts";
 import { ProviderRegistry } from "../provider/ProviderRegistry.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
+import { resumeStuckRun } from "./resumeStuckRun.ts";
 import { failure } from "./WorkerdBotsClient.ts";
 
 export const makeRemote = (
@@ -48,6 +50,7 @@ export const makeRemote = (
     args: Record<string, unknown>,
     success: S,
     botReplyTo?: BotReplyTo,
+    botResume?: BotRunResume,
   ) {
     if (links.disabled !== undefined) return yield* failure(links.disabled);
 
@@ -56,10 +59,36 @@ export const makeRemote = (
       tool,
       arguments: args,
       ...(botReplyTo && { botReplyTo }),
+      ...(botResume && { botResume }),
       limits: { runtimeMode: "full-access", interactionMode: "default" },
       success,
     });
   });
+
+const makeResume = Effect.fn("BotThreads.makeResume")(function* (
+  local: EnvironmentId,
+  remote: ReturnType<typeof makeRemote>,
+) {
+  const context = yield* Effect.context<ThreadManagementService | SecureRandom.SecureRandom>();
+  const { retryPreparation } = yield* ThreadLaunchService;
+  return Effect.fn("BotThreads.resume")(
+    function* ({ environmentId, threadId }: BotTarget, resume: BotRunResume) {
+      if (environmentId === local) return yield* resumeStuckRun(threadId, resume, retryPreparation);
+      // A peer from before retries reads only the message, which continues the work too.
+      return yield* remote(
+        environmentId,
+        "thread_send",
+        { threadId, message: RETRY_PROMPT },
+        OrchestratorMcpThreadSendResult,
+        undefined,
+        resume,
+      );
+    },
+    Effect.asVoid,
+    Effect.provideContext(context),
+    Effect.mapError((error) => failure(error.message)),
+  );
+});
 
 export const makeSend = Effect.fn("BotThreads.makeSend")(function* (
   local: EnvironmentId,
@@ -276,6 +305,7 @@ export const make = Effect.gen(function* () {
     Effect.mapError((error) => failure(error.message)),
   );
   const send = yield* makeSend(local, remote);
+  const resume = yield* makeResume(local, remote);
   const recent = Effect.fn("BotThreads.recent")(
     function* ({ environmentId, threadId }: BotTarget) {
       if (environmentId !== local) {
@@ -294,6 +324,6 @@ export const make = Effect.gen(function* () {
     },
     Effect.mapError((error) => failure(error.message)),
   );
-  return { launch, send, recent };
+  return { launch, send, resume, recent };
 });
 export type BotThreads = Effect.Success<typeof make>;

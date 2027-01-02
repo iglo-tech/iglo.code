@@ -26,7 +26,9 @@ implementation-level sync checklist and [docs/user](../../docs/user/) for user g
 
 ## Bots dashboard
 
-- **Explicit-only cards.** Dashboard cards are created only via `bot_card_post`. Never auto-post plain assistant turns, progress updates, or internal coordination as `reply` or `result:*` cards.
+- **Explicit-only cards.** Dashboard cards are created only via `bot_card_post`. The one exception is a card about work that stands still, which the server posts because no agent is left to do it.
+- **Never switch models automatically.** Stuck work is retried once on its own model. After that the owner chooses, with nothing preselected and no fallback list.
+- **No other automatic cards.** Never auto-post plain assistant turns, progress updates, or internal coordination as `reply` or `result:*` cards.
 - **Plain-language cards without GitHub links.** Visible card text must explain changes and trade-offs in plain language without pull request/issue numbers or GitHub links (enforced before posting to Fleet).
 - **Unified thread UX.** Bot composer, full attachments, and Browser Preview share components and behavior with regular threads rather than maintaining stripped-down copies.
 

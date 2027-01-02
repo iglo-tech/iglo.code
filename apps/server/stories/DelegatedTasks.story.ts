@@ -1141,6 +1141,7 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
       Story.runningTurn(parent, "Delegate a job"),
       Story.when(Thread.delegate(parent, "Do it", { as: child, completionWake: "always" })),
       Story.turnStarts(child),
+      Story.emit(Provider.commandItem(child, { id: "build", command: "make" })),
       Story.emit(
         Provider.turnFailed(
           parent,

@@ -203,6 +203,10 @@ const make = Effect.gen(function* () {
       if (args.runModes && typeof args.runModes === "object")
         args.runModes = { ...args.runModes, interactionMode: "default" };
     } else if (botTask) args.interactionMode = "default";
+    const botId =
+      botTask && caller !== undefined
+        ? yield* threads.owningBotId(caller.id).pipe(Effect.mapError(unavailable))
+        : undefined;
     yield* assertWithinLinkAccess(environmentId, args.runtimeMode);
     // A pending upload lives here, so it cannot go with the call.
     if (Array.isArray(args.attachments) && args.attachments.length > 0) {
@@ -229,6 +233,7 @@ const make = Effect.gen(function* () {
       ...headers,
       arguments: args,
       ...(botTask && { botTask: true as const }),
+      botId,
       limits,
       ...(sender === undefined ? {} : { sender }),
       success: success as Schema.Decoder<A>,

@@ -146,6 +146,7 @@ import {
 } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  ORCHESTRATION_V2_PROVIDER_STALLED_CODE,
   isCompactionCommandMessage,
   parseGoalCommand,
   OrchestrationV2ProviderGoal,
@@ -9068,7 +9069,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             // Once the stop is sent, a later attempt in the same window must not skip forced settlement.
             yield* failStalledTurn(
               context,
-              { ...retry.failure, retryable: false },
+              {
+                ...retry.failure,
+                // Usage-limit recovery owns a limit; anything else gets the one stall retry.
+                ...(retry.failure.class === "usage_limit"
+                  ? {}
+                  : { code: ORCHESTRATION_V2_PROVIDER_STALLED_CODE }),
+                retryable: false,
+              },
               Effect.map(currentRetry, (current) => current?.startedAt === retry.startedAt),
             );
           },
@@ -9089,7 +9097,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             context,
             makeProviderFailure({
               class: "transport_error",
-              code: "claude_request_unanswered",
+              code: ORCHESTRATION_V2_PROVIDER_STALLED_CODE,
               message: `Claude sent nothing for ${PROVIDER_RETRY_BUDGET_MS / 60_000} minutes. The API or a gateway in front of it is not responding.`,
               retryable: false,
             }),
@@ -10087,6 +10095,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         const emitToolCallArtifacts = Effect.fnUntraced(function* (artifacts: {
           readonly node: OrchestrationV2ExecutionNode;
           readonly turnItem: OrchestrationV2TurnItem;
+          readonly inputStreaming?: boolean | undefined;
         }) {
           yield* emitProviderEvent({
             type: "node.updated",
@@ -10097,6 +10106,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             type: "turn_item.updated",
             driver: CLAUDE_PROVIDER,
             turnItem: artifacts.turnItem,
+            ...(artifacts.inputStreaming === true ? { inputStreaming: true } : {}),
           });
         });
 
@@ -11550,8 +11560,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               return presented;
             }
             const updatedAt = yield* DateTime.now;
-            yield* emitToolCallArtifacts(
-              buildToolCallArtifacts({
+            yield* emitToolCallArtifacts({
+              inputStreaming: presented.streamed,
+              ...buildToolCallArtifacts({
                 context: input.context,
                 nativeItemId: presented.nativeItemId,
                 toolName: presented.toolName,
@@ -11568,7 +11579,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 updatedAt,
                 presentation: presented.presentation,
               }),
-            );
+            });
             return presented;
           }
           const subagent =
@@ -11626,8 +11637,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(input.streamed === true ? { streamed: true } : {}),
           };
           input.registry.set(input.nativeItemId, toolCall);
-          yield* emitToolCallArtifacts(
-            buildToolCallArtifacts({
+          yield* emitToolCallArtifacts({
+            inputStreaming: toolCall.streamed,
+            ...buildToolCallArtifacts({
               context: input.context,
               nativeItemId: toolCall.nativeItemId,
               toolName: toolCall.toolName,
@@ -11644,7 +11656,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               updatedAt: toolCall.startedAt,
               presentation: input.presentation,
             }),
-          );
+          });
           return toolCall;
         });
 

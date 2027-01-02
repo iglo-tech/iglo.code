@@ -29,6 +29,7 @@ import {
   type OrchestrationV2RunAttempt,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
+  ORCHESTRATION_V2_PROVIDER_STALLED_CODE,
   RUN_STOPPED_BY_PROVIDER_REASON,
 } from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
@@ -1353,6 +1354,23 @@ export const layer: Layer.Layer<
                 scopeId: input.checkpointScope.id,
               },
             },
+            // Written with the failure, so neither a crash nor a second sweep can lose or repeat it.
+            ...(input.terminal.status === "failed" &&
+            input.terminal.failure.code === ORCHESTRATION_V2_PROVIDER_STALLED_CODE &&
+            input.run.stallRetryOfRunId === undefined
+              ? [
+                  {
+                    id: `effect:restart-continuation:${input.run.id}`,
+                    commandId: CommandId.make(`command:stall-retry:${input.run.id}`),
+                    threadId: input.run.threadId,
+                    request: {
+                      type: "provider-runtime.continue" as const,
+                      sourceRunId: input.run.id,
+                      cause: "stalled" as const,
+                    },
+                  },
+                ]
+              : []),
           ],
           events: [
             ...cascadedSubagentEvents,

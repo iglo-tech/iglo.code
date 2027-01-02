@@ -5203,7 +5203,7 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
         const terminal = yield* h.awaitTerminal(1);
         assert.equal(terminal.status, "failed");
         if (terminal.status !== "failed") return;
-        assert.equal(terminal.failure.code, "api_error_503");
+        assert.equal(terminal.failure.code, "provider_stalled");
         const statuses = new Map(
           h.harness.eventsOf("steer.updated").map((e) => [e.messageId, e.status]),
         );
@@ -7582,14 +7582,18 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
           index: 0,
           content_block: { type: "tool_use", id: "toolu_no_input", name: "Read" },
         }),
+        F.assistantToolUse({ id: "toolu_no_input", name: "Read", input: { file_path: "notes" } }),
         F.result({ result: "" }),
       ]);
       yield* h.awaitTerminal(1);
-      const [started] = h.harness
+      const [started, running] = h.harness
         .eventsOf("turn_item.updated")
-        .flatMap((e) => (e.turnItem.type === "dynamic_tool" ? [e.turnItem] : []));
-      assert.equal(started?.status, "running");
-      assert.deepEqual(started?.input, {});
+        .flatMap((e) => (e.turnItem.type === "dynamic_tool" ? [e] : []));
+      assert.equal(started?.turnItem.status, "running");
+      assert.deepInclude(started?.turnItem, { input: {} });
+      assert.isTrue(started?.inputStreaming);
+      assert.equal(running?.turnItem.status, "running");
+      assert.isUndefined(running?.inputStreaming);
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
@@ -9580,7 +9584,7 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
         const terminal = yield* h.awaitTerminal(1);
         assert.equal(terminal.status, "failed");
         if (terminal.status !== "failed") return;
-        assert.equal(terminal.failure.code, limited ? "api_error_429" : "api_error_503");
+        assert.equal(terminal.failure.code, limited ? "api_error_429" : "provider_stalled");
         if (limited) {
           assert.equal(terminal.failure.class, "usage_limit");
           const current = h.runtime.usageLoginForEvent!(terminal);

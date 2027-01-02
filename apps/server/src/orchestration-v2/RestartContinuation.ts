@@ -36,6 +36,7 @@ import {
   restartContinuationBlockReason,
   restartContinuationNote,
 } from "./RestartBackgroundNote.ts";
+import { mayRetryStalledRun, RETRY_PROMPT } from "./stuckWork.ts";
 
 const CONTINUE_PROMPT =
   "Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.";
@@ -230,24 +231,34 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const projection = yield* threads.getThreadRecords(
       input.threadId,
       ["messages", "runs", "providerTurns", "attempts", "runtimeRequests", "turnItems"],
-      { messageIds: [messageId], turnItemTypes: ["secret_request"] },
+      { messageIds: [messageId], turnItemTypes: ["secret_request", "error"] },
     );
-    if (
-      !resolveProjectSettings(enabled, projection.thread.projectId).settings
-        .continueThreadsAfterServerUpdate
-    )
-      return yield* skip("disabled");
     if (projection.messages.some((message) => message.id === messageId))
       return yield* skip("already-dispatched");
     const source = projection.runs.find((run) => run.id === input.sourceRunId);
     if (!source) return yield* skip("source-not-found");
+    const stalled = mayRetryStalledRun(source, projection.turnItems);
     if (
-      !isRestartContinuationSource(source, projection.providerTurns) &&
-      !continuationFailedBeforePrompt(source, projection.providerTurns)
+      !stalled &&
+      !resolveProjectSettings(enabled, projection.thread.projectId).settings
+        .continueThreadsAfterServerUpdate
+    )
+      return yield* skip("disabled");
+    if (
+      !stalled &&
+      !(
+        isRestartContinuationSource(source, projection.providerTurns) ||
+        continuationFailedBeforePrompt(source, projection.providerTurns)
+      )
     )
       return yield* skip("source-ineligible");
     const settled = isRestartNoteSource(source, projection.providerTurns);
-    const reason = restartContinuationBlockReason(projection, source, yield* DateTime.now, settled);
+    const reason = restartContinuationBlockReason(
+      projection,
+      source,
+      yield* DateTime.now,
+      settled || stalled,
+    );
     if (reason) return yield* skip(reason);
     if (
       projection.runs.some(
@@ -317,12 +328,9 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       note.work.length === 0
         ? undefined
         : restartCancelledBackgroundWorkNote(note.work, input.cause);
+    const prompt = stalled ? RETRY_PROMPT : CONTINUE_PROMPT;
     const text =
-      noteText === undefined
-        ? CONTINUE_PROMPT
-        : note.settled
-          ? noteText
-          : `${noteText}\n\n${CONTINUE_PROMPT}`;
+      noteText === undefined ? prompt : note.settled ? noteText : `${noteText}\n\n${prompt}`;
     yield* threads
       .dispatch({
         type: "message.dispatch",
@@ -336,8 +344,9 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
           : {
               source: { kind: "system" },
               outcome: "updated",
-              summary:
-                input.cause === "provider_exit"
+              summary: stalled
+                ? "The provider stopped responding, so iglo.code is trying once more"
+                : input.cause === "provider_exit"
                   ? "The agent runtime exited and stopped background work"
                   : note.settled
                     ? "iglo.code restarted and stopped background work"

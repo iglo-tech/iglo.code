@@ -1392,6 +1392,10 @@ export interface ProjectionStoreV2Shape {
     threadId: ThreadId,
     runId: RunId,
   ) => Effect.Effect<boolean, ProjectionStoreV2Error>;
+  /** Threads with a run that failed since then. Scans every run, so only startup reads it. */
+  readonly listThreadsFailedSince: (
+    since: DateTime.Utc,
+  ) => Effect.Effect<ReadonlyArray<ThreadId>, ProjectionStoreV2Error>;
   /** One run and node with the run's provider thread, active attempt and provider turn, read together. */
   readonly getRunProviderRecords: (
     threadId: ThreadId,
@@ -10278,6 +10282,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           effect.pipe(Effect.mapError(controlReadError(threadId))),
       );
 
+    const listThreadsFailedSince = Effect.fn("ProjectionStore.listThreadsFailedSince")(
+      function* (since: DateTime.Utc) {
+        const rows = yield* sql<{ readonly thread_id: string }>`
+          SELECT DISTINCT thread_id FROM orchestration_v2_projection_runs
+          WHERE status = 'failed' AND completed_at >= ${DateTime.formatIso(since)}`;
+        return rows.map((row) => ThreadId.make(row.thread_id));
+      },
+      Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
+    );
+
     const hasRunInterruptRequest: ProjectionStoreV2Shape["hasRunInterruptRequest"] = Effect.fn(
       "ProjectionStore.hasRunInterruptRequest",
     )(
@@ -17060,6 +17074,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getPendingNativeRequests: readThread(getPendingNativeRequests),
       hasUnpairedRunInterruptRequest: independent(hasUnpairedRunInterruptRequest),
       hasRunInterruptRequest: independent(hasRunInterruptRequest),
+      listThreadsFailedSince: independent(listThreadsFailedSince),
       getRunProviderRecords: shellRead(getRunProviderRecords),
       getRunCardRecords: readThread(getRunCardRecords),
       isNodeStored: readThread(isNodeStored),

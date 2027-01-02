@@ -1,5 +1,6 @@
 import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { BotId, BotRunResume } from "@t3tools/contracts/bots";
 import { BotReplyTo } from "@t3tools/contracts/composerContext";
 import type {
   OrchestrationV2LinkedSender,
@@ -103,12 +104,32 @@ export const CAPTAIN_CLAIM_HEADER = "t3-captain-claim";
 
 export const BOT_REPLY_TO_META = "iglo.code/bot-reply-to";
 export const BOT_TASK_META = "iglo.code/bot-task";
+/** The bot the linked task belongs to. A `delegatedFrom` argument would fail on older peers. */
+export const BOT_ID_META = "iglo.code/bot-id";
+/** Turns a bot answer into a retry of the failed run its card names. */
+export const BOT_RESUME_META = "iglo.code/bot-resume";
 const isBotReplyTo = Schema.is(BotReplyTo);
+const isBotId = Schema.is(BotId);
+const isBotRunResume = Schema.is(BotRunResume);
 
 export const linkedBotTask = Effect.fnUntraced(function* (scope: McpInvocationScope) {
   if (!scope.client?.linked || !scope.client.senderThread || scope.thread) return false;
   const client = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpServerClient));
   return client?.requestMetadata?.[BOT_TASK_META] === true;
+});
+
+export const linkedBotId = Effect.fnUntraced(function* (scope: McpInvocationScope) {
+  if (!(yield* linkedBotTask(scope))) return;
+  const client = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpServerClient));
+  const botId = client?.requestMetadata?.[BOT_ID_META];
+  return isBotId(botId) ? botId : undefined;
+});
+
+export const linkedBotResume = Effect.fnUntraced(function* (scope: McpInvocationScope) {
+  if (!scope.client?.linked || scope.client.senderThread || scope.thread) return;
+  const client = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpServerClient));
+  const resume = client?.requestMetadata?.[BOT_RESUME_META];
+  return isBotRunResume(resume) ? resume : undefined;
 });
 
 export const linkedBotReplyTo = Effect.fnUntraced(function* (scope: McpInvocationScope) {

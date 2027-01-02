@@ -17,6 +17,7 @@ import {
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2PlanArtifact,
+  ORCHESTRATION_V2_PROVIDER_STALLED_CODE,
   type OrchestrationV2PlanStep,
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderFailure,
@@ -12443,6 +12444,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                   failed?.failure ??
                   makeProviderFailure({
                     class: "provider_error",
+                    code: ORCHESTRATION_V2_PROVIDER_STALLED_CODE,
                     message: `${flavor.runtimeHarness ?? driver} sent nothing for ${minutes} ${minutes === 1 ? "minute" : "minutes"}, so iglo.code stopped the turn and restarted the agent. Send a message to continue.`,
                   }),
                 failed === undefined ? undefined : { threadDisposition: failed.threadDisposition },

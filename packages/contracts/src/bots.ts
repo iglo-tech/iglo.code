@@ -180,7 +180,16 @@ const attachments = optional(
     Schema.makeFilter((items) => getProviderAttachmentLimitError(items) ?? true),
   ),
 );
-export const AnswerInput = Schema.Struct({ cardId: BotCardId, answer: BotCardAnswer, attachments });
+/** Continues the failed run a stuck-work card names, on the thread's model unless one is picked. */
+export const BotCardResume = Schema.Struct({ modelSelection: optional(ModelSelection) });
+/** That choice as the thread's own server gets it. */
+export const BotRunResume = Schema.Struct({ ...BotCardResume.fields, runId: RunId });
+export const AnswerInput = Schema.Struct({
+  cardId: BotCardId,
+  answer: BotCardAnswer,
+  attachments,
+  resume: optional(BotCardResume),
+});
 export const CardResult = Schema.Struct({ version, card: BotCardRecord });
 export const PostResult = Schema.Struct({ ...CardResult.fields, created: Schema.Boolean });
 export const AnswerResult = Schema.Struct({
@@ -232,3 +241,18 @@ export type BotCardAnswer = typeof BotCardAnswer.Type;
 export type BotCardEnrichment = typeof BotCardEnrichment.Type;
 export type BotCardRecord = typeof BotCardRecord.Type;
 export type BotAttachment = typeof BotAttachment.Type;
+export type BotCardResume = typeof BotCardResume.Type;
+export type BotRunResume = typeof BotRunResume.Type;
+
+const STUCK_CARD_KEY = /^stuck(?:-setup@\d+)?:(.+)$/;
+/** A failed workspace setup is repeated by the same run, so each failure needs a key of its own. */
+export const stuckCardKey = (runId: RunId, setupFailedAt?: number) =>
+  `stuck${setupFailedAt === undefined ? "" : `-setup@${setupFailedAt}`}:${runId}`;
+/** The failed run a stuck-work card is about; undefined for every other card. */
+export const stuckCardRunId = ({ dedupeKey }: Pick<BotCardRecord, "dedupeKey">) => {
+  const runId = STUCK_CARD_KEY.exec(dedupeKey ?? "")?.[1];
+  return runId === undefined ? undefined : RunId.make(runId);
+};
+/** No model ran, so the card offers no choice of another one. */
+export const isStuckSetupCard = ({ dedupeKey }: Pick<BotCardRecord, "dedupeKey">) =>
+  dedupeKey?.startsWith("stuck-setup@") === true;
