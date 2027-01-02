@@ -97,6 +97,10 @@ vi.mock(import("../../state/session"), async (original) => {
       )) as never,
   };
 });
+vi.mock("../../state/settingsWriter", () => ({
+  saveEnvironmentSettings: (environmentId: unknown, patch: unknown) =>
+    state.updateSettings({ environmentId, input: { patch } }),
+}));
 vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: ((command: { label?: string }) =>

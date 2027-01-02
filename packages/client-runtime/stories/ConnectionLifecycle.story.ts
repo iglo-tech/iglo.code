@@ -901,8 +901,8 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
           httpBaseUrl: "http://127.0.0.1:4051",
           connectionId: "bearer:publish-only-loopback",
         }),
-        Story.advance("1 second"),
-        Story.advance("5 seconds"),
+        // A silent loopback server gets the ordinary 10 s, as it may be busy.
+        Connection.stepUntil(publishOnly, { step: "1 second", maxSteps: 14, phase: "backoff" }),
         Story.Client.awaitPhase(publishOnly, "backoff"),
         Connection.expectState(publishOnly, {
           failure: { tag: "ConnectionTransientError" },
@@ -1517,7 +1517,7 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
           httpBaseUrl: "http://127.0.0.1:4052",
           bearerToken: "revoked",
         }),
-        Connection.stepUntil(dualDirect, { step: "1 second", maxSteps: 6, phase: "blocked" }),
+        Connection.stepUntil(dualDirect, { step: "1 second", maxSteps: 14, phase: "blocked" }),
         Story.Client.awaitPhase(dualDirect, "blocked"),
         Connection.expectState(dualDirect, {
           failure: { tag: "ConnectionBlockedError", reason: "authentication" },

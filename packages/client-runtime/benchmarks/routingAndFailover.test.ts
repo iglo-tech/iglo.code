@@ -24,7 +24,8 @@ const ROUTING_CEILINGS = {
   "flapping-local-drops-in-10m": 2,
   "refused-local-http-requests-in-30m": 15,
   "silent-local-tailnet-http-probes-in-30m": 10,
-  "relay-refused-dead-direct-attempt-ms": 6_000,
+  // The direct route is loopback: a 2.5s check, then the ordinary 10s, as a silent server may be busy.
+  "relay-refused-dead-direct-attempt-ms": 12_500,
   "relay-refused-dead-direct-http-probes": 4,
   "mobile-long-resume-dead-socket-ms": 1_500,
   "mobile-long-resume-open-sockets": 1,

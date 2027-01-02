@@ -35,6 +35,10 @@ it("initializes React refresh before a shared UI chunk runs in bundled dev", asy
       await NodeFSP.copyFile(new URL(`../${file}`, import.meta.url), NodePath.join(root, file));
     }
     await NodeFSP.writeFile(
+      NodePath.join(root, "src/lib/installApp.ts"),
+      "export const captureInstallPrompt = () => {};",
+    );
+    await NodeFSP.writeFile(
       NodePath.join(root, "src/shared.tsx"),
       "export function Shared() { return <div>ready</div>; }",
     );
@@ -50,7 +54,10 @@ export const startup = Promise.resolve().then(() => globalThis.onStarted(Shared(
       publicDir: NodeURL.fileURLToPath(new URL("../public", import.meta.url)),
       logLevel: "silent",
       resolve: {
-        alias: { react: NodePath.dirname(NodeURL.fileURLToPath(import.meta.resolve("react"))) },
+        alias: {
+          react: NodePath.dirname(NodeURL.fileURLToPath(import.meta.resolve("react"))),
+          "~": NodeURL.fileURLToPath(new URL(".", import.meta.url)),
+        },
       },
       experimental: { bundledDev: true },
       plugins: [
