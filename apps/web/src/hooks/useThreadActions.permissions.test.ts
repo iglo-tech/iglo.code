@@ -237,7 +237,7 @@ vi.mock("./useSettings", () => ({
     key: keyof typeof shared,
     next: (current: Record<string, boolean>) => Record<string, boolean>,
   ) => {
-    shared[key] = next(shared[key]);
+    shared[key] = { ...shared[key], ...next(shared[key]) };
   },
   useClientSettings: (select: (settings: unknown) => unknown) =>
     select({

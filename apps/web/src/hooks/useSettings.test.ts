@@ -194,12 +194,13 @@ describe("shared voice choice", () => {
   it("folding a section sends only that section and keeps what changed elsewhere", async () => {
     using client = openClient({ expandedSections: { settled: true, "project:p": false } });
     await drain();
-    const folded = setSectionExpanded("sidebar", false);
+    setSectionExpanded("sidebar", false);
     appAtomRegistry.set(client.server, {
       ...DEFAULT_SERVER_SETTINGS,
       clientPreferences: { expandedSections: { settled: true, "project:p": true } },
     });
-    await folded;
+    await drain();
+    // The reply to the save is applied after it.
     await drain();
     expect(client.send.mock.calls[0]?.[2]).toHaveProperty("input.patch", {
       clientPreferences: { expandedSections: { sidebar: false } },

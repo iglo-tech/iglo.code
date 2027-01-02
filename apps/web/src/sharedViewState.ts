@@ -11,8 +11,8 @@ export const readSectionExpanded = (id: string, initial: boolean) =>
   getClientSettings().expandedSections[id] ?? initial;
 
 // Only the changed entry is sent. The rest of a record held here can be older than the server's.
-export function setSectionExpanded(id: string, expanded: boolean): Promise<void> {
-  return saveSharedPreference("expandedSections", (current) =>
+export function setSectionExpanded(id: string, expanded: boolean): void {
+  void saveSharedPreference("expandedSections", (current) =>
     current[id] === expanded ? current : { [id]: expanded },
   );
 }

@@ -12,7 +12,6 @@ describe("t3code/no-raw-browser-storage", () => {
       export const read = () => browserLocalStorage().getItem("t3code:theme");
       export const store = persist(() => ({}), { name: storageKey("t3code:theme") });
       export const count = (caches: Map<string, string>) => caches.size;
-      export const named = { localStorage: 1 }.localStorage;
     `,
   );
 
@@ -22,6 +21,11 @@ describe("t3code/no-raw-browser-storage", () => {
     ["a computed name", `window["sessionStorage"].setItem("new", "1");`],
     ["a cast global object", `(globalThis as any).localStorage.setItem("new", "1");`],
     ["a nested global object", `window.self.localStorage.setItem("new", "1");`],
+    ["an alias of window", `const page = window; page.localStorage.setItem("new", "1");`],
+    [
+      "a destructured parameter",
+      `export const clear = ({ localStorage: store }: Window) => store.clear();`,
+    ],
     ["destructuring", `const { localStorage: storage } = window; storage.clear();`],
     ["IndexedDB", `indexedDB.open("new");`],
     ["cookies", `document.cookie = "new=1";`],
