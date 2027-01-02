@@ -36,6 +36,7 @@ import {
 } from "./hostHealthFormat";
 import { HostStatusBadge } from "./HostStatusBadge";
 import { LocalJobsCard } from "./LocalJobsPanel";
+import { WorkingAgentsLine } from "./WorkingAgentsLine";
 import { useHostHealthHistory, useHostHealthSnapshot } from "./useHostHealth";
 
 const CHART_ROWS = 12;
@@ -200,7 +201,7 @@ function HostHeading({
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
         <ServerIcon className="size-5" />
       </span>
-      <div className="min-w-0 flex-1 basis-32">
+      <div className="min-w-0 flex-1 basis-56">
         <h2 className="truncate text-lg font-semibold text-foreground">{metadata.hostname}</h2>
         <p className="truncate text-xs text-muted-foreground">
           {[
@@ -213,6 +214,9 @@ function HostHeading({
             .join(" · ")}
         </p>
       </div>
+      {stale || snapshot.workingAgents === undefined ? null : (
+        <WorkingAgentsLine count={snapshot.workingAgents} />
+      )}
       <HostStatusBadge snapshot={snapshot} stale={stale} />
     </div>
   );

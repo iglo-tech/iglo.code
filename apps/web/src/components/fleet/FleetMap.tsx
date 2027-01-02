@@ -32,6 +32,7 @@ import {
 } from "./hostHealthFormat";
 import { HostStatusBadge } from "./HostStatusBadge";
 import { LocalJobsLine } from "./LocalJobsPanel";
+import { WorkingAgentsLine } from "./WorkingAgentsLine";
 import { useFleetNetwork, useHostHealthHistory, useHostHealthSnapshot } from "./useHostHealth";
 
 /**
@@ -554,7 +555,14 @@ function FleetHostCard({
           <FleetHostSummary host={host} snapshot={snapshot} />
         </>
       )}
-      {live ? <LocalJobsLine host={host} /> : null}
+      {live ? (
+        <div className="flex min-w-0 flex-col gap-1.5 empty:hidden">
+          {stale || snapshot?.workingAgents === undefined ? null : (
+            <WorkingAgentsLine count={snapshot.workingAgents} />
+          )}
+          <LocalJobsLine host={host} />
+        </div>
+      ) : null}
       {network.problems.length === 0 ? null : (
         <div className="-mt-1 flex flex-col gap-1 text-2xs">
           {network.problems.slice(0, 2).map((problem) => (

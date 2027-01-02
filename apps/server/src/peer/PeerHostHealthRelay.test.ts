@@ -1,5 +1,6 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { expect, it } from "@effect/vitest";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Ref from "effect/Ref";
 import * as Queue from "effect/Queue";
 import * as Fiber from "effect/Fiber";
@@ -12,6 +13,8 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { makeSnapshot } from "../hostHealth/HostHealth.testkit.ts";
 import * as HostHealthService from "../hostHealth/HostHealthService.ts";
 import { layerJobs } from "../localJobs/LocalJobRunner.testkit.ts";
+import { OrchestratorProjectionError } from "../orchestration-v2/Orchestrator.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as LinkHostHealthHttp from "./linkHostHealthHttp.ts";
 import * as PeerHostHealthRelay from "./PeerHostHealthRelay.ts";
 import * as PeerLinks from "./PeerLinks.ts";
@@ -25,11 +28,21 @@ const box = descriptorOf("environment-box", "Box", {
 });
 
 /** B, whose own health service answers with a fixed sample and history. */
-const serveBox = (descriptor = box) =>
+const serveBox = (
+  descriptor = box,
+  getShellSnapshot: ThreadManagementService.ThreadManagementService["Service"]["getShellSnapshot"] = () =>
+    Effect.succeed({
+      schemaVersion: 1,
+      snapshotSequence: 0,
+      threads: [],
+      archivedThreads: [],
+    }),
+) =>
   servePeer(descriptor, Layer.empty, LinkHostHealthHttp.layer).pipe(
     Effect.provide(
-      Layer.merge(
+      Layer.mergeAll(
         layerJobs,
+        Layer.mock(ThreadManagementService.ThreadManagementService)({ getShellSnapshot }),
         Layer.mock(HostHealthService.HostHealthService)({
           check: Effect.succeed({ doctor: { state: "unknown-version" }, journal: "read" }),
           latest: Effect.succeed(makeSnapshot(1_000, { cpu: 42, temp: 61 })),
@@ -85,6 +98,7 @@ it.effect("reads a linked machine's health and history over the link, at any acc
       ).toBe(1);
       const snapshot = yield* a.relay.snapshot({ environmentId: box.environmentId });
       expect(snapshot.cpu.utilizationPercent).toBe(42);
+      expect(snapshot.workingAgents).toBe(0);
       expect(snapshot.sensors.map((sensor) => sensor.value)).toEqual([61]);
 
       const history = yield* a.relay.history({ environmentId: box.environmentId, range: "24h" });
@@ -133,12 +147,21 @@ it.effect("says a linked machine is too old instead of asking it", () =>
 it.effect("keeps telemetry working on a peer that predates explicit checks", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const b = yield* serveBox(descriptorOf("environment-box", "Box", { linkHostHealth: true }));
+      const b = yield* serveBox(
+        descriptorOf("environment-box", "Box", { linkHostHealth: true }),
+        // The answer then has no agent count, like an older peer's.
+        () =>
+          Effect.fail(
+            new OrchestratorProjectionError({ threadId: ThreadId.make("shell"), cause: "" }),
+          ),
+      );
       const a = yield* makeLaptop;
       yield* linkTo(a.links, b);
       const target = { environmentId: box.environmentId };
       expect((yield* a.relay.check(target).pipe(Effect.flip)).reason).toBe("incompatible");
-      expect((yield* a.relay.snapshot(target)).cpu.utilizationPercent).toBe(42);
+      const snapshot = yield* a.relay.snapshot(target);
+      expect(snapshot.cpu.utilizationPercent).toBe(42);
+      expect(snapshot).not.toHaveProperty("workingAgents");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

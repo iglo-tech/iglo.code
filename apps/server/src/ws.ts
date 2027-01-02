@@ -157,6 +157,7 @@ import * as PeerHostHealthRelay from "./peer/PeerHostHealthRelay.ts";
 import { visibleHistory } from "./hostHealth/HostIncidents.ts";
 import * as LocalJobRunner from "./localJobs/LocalJobRunner.ts";
 import * as HostHealthService from "./hostHealth/HostHealthService.ts";
+import { withWorkingAgents } from "./hostHealth/workingAgents.ts";
 import * as MemoryInstallation from "./memory/MemoryInstallation.ts";
 import * as MemoryService from "./memory/MemoryService.ts";
 import * as CaptainClaims from "./peer/CaptainClaims.ts";
@@ -4635,7 +4636,10 @@ const layerWsRpc = (
           [WS_METHODS.localJobsCancel]: (input) =>
             Effect.asVoid(localJobs.cancel(input.jobId, "user")),
           [WS_METHODS.localJobsPromote]: (input) => Effect.asVoid(localJobs.promote(input.jobId)),
-          [WS_METHODS.serverGetHostHealth]: (_input) => hostHealth.latest,
+          [WS_METHODS.serverGetHostHealth]: (_input) =>
+            Effect.flatMap(hostHealth.latest, (snapshot) =>
+              withWorkingAgents(threadManagement, snapshot),
+            ),
           [WS_METHODS.serverGetHostHealthHistory]: (input) =>
             hostHealth.readHistory(input).pipe(Effect.map(showHistory)),
           [WS_METHODS.serverCheckHost]: () => hostHealth.check,
@@ -5313,7 +5317,9 @@ const layerWsRpc = (
           [WS_METHODS.subscribeHostHealth]: (_input) =>
             Stream.unwrap(
               Effect.map(hostHealth.subscribe, ({ latest, changes }) =>
-                Stream.concat(Stream.make(latest), changes),
+                Stream.concat(Stream.make(latest), changes).pipe(
+                  Stream.mapEffect((snapshot) => withWorkingAgents(threadManagement, snapshot)),
+                ),
               ),
             ),
           [WS_METHODS.memoryGetStatus]: (_input) => memory.getStatus,

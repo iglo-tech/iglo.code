@@ -14,7 +14,9 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import * as HostHealthService from "../hostHealth/HostHealthService.ts";
+import { withWorkingAgents } from "../hostHealth/workingAgents.ts";
 import * as LocalJobRunner from "../localJobs/LocalJobRunner.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { admitLinkSession, NO_STORE, refusal, withLinkExpiry } from "./linkThreadHttp.ts";
 
 const decodeRange = Schema.decodeUnknownOption(HostHealthRange);
@@ -27,7 +29,8 @@ const snapshotRoute = HttpRouter.add(
     const admitted = yield* admitLinkSession;
     if (HttpServerResponse.isHttpServerResponse(admitted)) return admitted;
     const hostHealth = yield* HostHealthService.HostHealthService;
-    const snapshot = yield* hostHealth.latest;
+    const threads = yield* ThreadManagementService.ThreadManagementService;
+    const snapshot = yield* withWorkingAgents(threads, yield* hostHealth.latest);
     return withLinkExpiry(
       HttpServerResponse.jsonUnsafe(snapshot, { headers: NO_STORE }),
       admitted.linkExpiresAt,

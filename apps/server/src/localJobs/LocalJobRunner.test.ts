@@ -150,6 +150,23 @@ it.live("stops a thread before its waiting command can take the released slot", 
   }).pipe(Effect.provide(layer)),
 );
 
+it.live("accepts any number of waiting jobs", () =>
+  Effect.gen(function* () {
+    const runner = yield* LocalJobRunner.LocalJobRunner;
+    const input = { threadId, cwd: "/", timeoutMinutes: 1 };
+    yield* runner.submit({ ...input, command: "sleep 30" });
+    yield* Effect.replicateEffect(
+      runner.submit({ ...input, command: "echo should-not-run" }),
+      345,
+      { discard: true },
+    );
+    const snapshot = yield* runner.snapshot;
+    expect([snapshot.running.length, snapshot.queued.length]).toEqual([1, 345]);
+    expect(snapshot.queued.at(-1)?.queuePosition).toBe(345);
+    yield* runner.cancelThread(threadId);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.live(
   "scales default concurrency to host hardware and backfills small jobs past a waiting large job",
   () =>

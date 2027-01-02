@@ -539,7 +539,9 @@ current when an authorized change replaces a decision.
   named. Keep healthy hosts quiet, expire stale samples and retain bounded diagnostic
   history. Browser Refresh on Fleet adds one read-only check per available host.
   Ordinary sampling never launches the optional doctor. A job hitting a cgroup
-  limit is distinct from system OOM. See [FleetMap.tsx](../../../apps/web/src/components/fleet/FleetMap.tsx).
+  limit is distinct from system OOM. Each card counts the agent threads working on that machine
+  (`HostHealthSnapshot.workingAgents`, added at read time in `hostHealth/workingAgents.ts`); an
+  older peer omits it and the card then shows nothing, never 0. See [FleetMap.tsx](../../../apps/web/src/components/fleet/FleetMap.tsx).
 - **Disk usage never queries network or FUSE mounts.** A `statfs` on an unreachable
   one blocks uninterruptibly and stops a laptop from suspending. Keep the shared
   mount tables in [localMounts.ts](../../../apps/server/src/resourceTelemetry/localMounts.ts)
@@ -1396,7 +1398,8 @@ current when an authorized change replaces a decision.
   in `localJobs.ts`/`localJobsMcp.ts`, settings in `ServerSettings.localJobs`, the
   `localJobs` environment capability gates the peer reads on
   `/api/links/host-health/jobs[/log]`, and the Fleet host card/detail show the queue
-  (`LocalJobsPanel.tsx`). The orchestration instructions carry one bullet pointing
+  (`LocalJobsPanel.tsx`) as plain working and waiting counts: no slots, maximum or reserved
+  memory, since the queue has no length limit. The orchestration instructions carry one bullet pointing
   heavy commands at `job_run`, which raised `agentContextBudget.json`.
   Keep all of it when upstream touches Fleet, host health, settings, or the MCP tool list.
 - **Phone, desktop and hosted launch code.** Upstream speeds up launches in shared files for clients
