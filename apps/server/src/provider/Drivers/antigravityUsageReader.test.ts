@@ -1,6 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -12,6 +11,7 @@ import * as Scheduler from "effect/Scheduler";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Tracer from "effect/Tracer";
 
+import { layerFixtureDatabase } from "../../persistence/testkit/fixtureDatabase.ts";
 import { parseRateTable, priceUsageWithCacheSavings } from "../../usage/usagePricing.ts";
 
 import {
@@ -23,7 +23,7 @@ import {
 } from "./antigravityUsageReader.ts";
 
 const openDatabase = Effect.fn("openDatabase")(function* (filename: string) {
-  const context = yield* Layer.build(NodeSqliteClient.layer({ filename }));
+  const context = yield* Layer.build(layerFixtureDatabase(filename));
   const sql = Context.get(context, SqlClient.SqlClient);
   return {
     exec: (statement: string) => sql.unsafe(statement),

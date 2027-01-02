@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { layerFixtureDatabase } from "./testkit/fixtureDatabase.ts";
 import { migrationEntries, migrationManifest, runMigrations } from "./Migrations.ts";
 import {
   FIRST_UPSTREAM_DIVERGENT_ID,
@@ -20,7 +20,7 @@ import {
 const withDatabase = <A, E, R>(
   databasePath: string,
   effect: Effect.Effect<A, E, R | SqlClient.SqlClient>,
-) => effect.pipe(Effect.provide(NodeSqliteClient.layer({ filename: databasePath })));
+) => effect.pipe(Effect.provide(layerFixtureDatabase(databasePath)));
 
 const forkRows = (): ReadonlyArray<UpstreamMigrationRow> =>
   migrationManifest.map(([id, name]) => ({ id, name }));

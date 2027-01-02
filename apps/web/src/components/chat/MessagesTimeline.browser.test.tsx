@@ -583,7 +583,11 @@ describe("MessagesTimeline work rows", () => {
     const viewport = props.listRef.current!.getScrollableNode()!;
     const distanceFromEnd = () =>
       viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
-    await vi.waitFor(() => expect(distanceFromEnd()).toBeLessThan(2));
+    // Before its rows are laid out, an empty list is at its end too.
+    await vi.waitFor(() => {
+      expect(viewport.scrollHeight - viewport.clientHeight).toBeGreaterThan(1000);
+      expect(distanceFromEnd()).toBeLessThan(2);
+    });
     using scrollTo = vi.spyOn(viewport, "scrollTo");
     const pinnedEnd = (behavior: ScrollBehavior) =>
       vi.waitFor(() => {

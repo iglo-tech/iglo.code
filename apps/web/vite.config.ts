@@ -160,6 +160,9 @@ const browserTestProject = {
   test: {
     name: "browser",
     include: ["src/**/*.browser.test.{ts,tsx}"],
+    // Pages and Node workers each fill maxWorkers, so sharing a group runs twice as many as there are
+    // cores. On a busy or slow host that timed tests out.
+    sequence: { groupOrder: 2 },
     hookTimeout: 15_000,
     testTimeout: 15_000,
     setupFiles: ["./test/browserSetup.ts"],

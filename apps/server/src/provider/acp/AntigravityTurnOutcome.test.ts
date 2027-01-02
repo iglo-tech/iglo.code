@@ -14,6 +14,13 @@ import {
   watchAntigravityPromptOutcome,
 } from "./AntigravityTurnOutcome.ts";
 
+/** Skips the fsync after each inserted row; readers on other connections still see every commit. */
+const openFixtureDatabase = (filename: string) => {
+  const database = new NodeSqlite.DatabaseSync(filename);
+  database.exec("PRAGMA synchronous = OFF");
+  return database;
+};
+
 const USER_INPUT = 14;
 const PLANNER_RESPONSE = 15;
 const TOOL = 8;
@@ -192,7 +199,7 @@ describe("watchAntigravityPromptOutcome", () => {
       yield* fs.makeDirectory(conversations, { recursive: true });
       let nextIndex = 0;
       const appendSteps = (steps: ReadonlyArray<readonly [number, Uint8Array]>) => {
-        const database = new NodeSqlite.DatabaseSync(path.join(conversations, `${sessionId}.db`));
+        const database = openFixtureDatabase(path.join(conversations, `${sessionId}.db`));
         try {
           database.exec(
             "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, step_payload BLOB)",
@@ -676,9 +683,7 @@ describe("watchAntigravityPromptOutcome", () => {
               sessionId,
               turnStart,
             );
-            const database = new NodeSqlite.DatabaseSync(
-              path.join(conversations, `${sessionId}.db`),
-            );
+            const database = openFixtureDatabase(path.join(conversations, `${sessionId}.db`));
             try {
               database.exec(
                 "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_format INTEGER, step_payload BLOB)",
@@ -803,9 +808,7 @@ describe("watchAntigravityPromptOutcome", () => {
         Effect.forEach(prompts, (steps, prompt) =>
           Effect.gen(function* () {
             const check = yield* watchAntigravityPromptOutcome(profileDirectory, sessionId);
-            const database = new NodeSqlite.DatabaseSync(
-              path.join(conversations, `${sessionId}.db`),
-            );
+            const database = openFixtureDatabase(path.join(conversations, `${sessionId}.db`));
             try {
               database.exec(
                 "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB)",
@@ -883,7 +886,7 @@ describe("readAntigravityTurnUsage", () => {
       const retry = (body: Uint8Array) => bytesField(28, bytesField(2, body));
 
       const db = yield* Effect.acquireRelease(
-        Effect.sync(() => new NodeSqlite.DatabaseSync(path.join(conversations, `${sessionId}.db`))),
+        Effect.sync(() => openFixtureDatabase(path.join(conversations, `${sessionId}.db`))),
         (database) => Effect.sync(() => database.close()),
       );
       db.exec("CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, metadata BLOB)");

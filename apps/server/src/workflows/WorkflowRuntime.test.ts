@@ -1,7 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -17,6 +16,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { layerFixtureDatabase } from "../persistence/testkit/fixtureDatabase.ts";
 import WorkflowsMigration from "../persistence/Migrations/113_Workflows.ts";
 import WorkflowSkippedRunsMigration from "../persistence/Migrations/116_WorkflowSkippedRuns.ts";
 import WorkflowRunTagsMigration from "../persistence/Migrations/118_WorkflowRunTags.ts";
@@ -113,7 +113,7 @@ const setup = Effect.fn("setup")(function* (
 ) {
   const { fileSystem, path, home, directory, at } = yield* makeFolder();
   yield* fileSystem.writeFileString(at("hold.ts"), hold);
-  const database = NodeSqliteClient.layer({ filename: path.join(home, "state.sqlite") });
+  const database = layerFixtureDatabase(path.join(home, "state.sqlite"));
   yield* Effect.provide(
     Effect.andThen(WorkflowsMigration, WorkflowSkippedRunsMigration).pipe(
       Effect.andThen(WorkflowRunTagsMigration),

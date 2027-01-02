@@ -709,7 +709,8 @@ current when an authorized change replaces a decision.
   (Docker hack off), and the resource monitor compiles in the background during install and the
   web build; keep both when reconciling.
   `scripts/verify` (`--changed` wraps `check:changed`, `--full` is the whole local gate) is
-  fork-only; keep it when upstream changes the check scripts. `check:changed`
+  fork-only; keep it when upstream changes the check scripts. Its time budget is in AGENTS.md. Keep the
+  web browser project's own Vitest `groupOrder` and `layerFixtureDatabase` in server fixtures, which hold it there. `check:changed`
   caps its lint and type check step at half its step budget so knip and tests run beside it.
   `.github/scripts/ci-changes.cjs` stays because `vp run check:changed` uses it. Upstream's
   shared Vite task cache (`infra/task-cache`, `.task-cache.json`, and its root

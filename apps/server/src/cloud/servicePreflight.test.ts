@@ -314,6 +314,8 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
         "state.sqlite",
       );
       const db = new NodeSqlite.DatabaseSync(databasePath);
+      // One commit per migration row; the preflight reads them on its own connection.
+      db.exec("PRAGMA synchronous = OFF");
       db.exec("CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)");
       const insert = db.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)");
       for (const [id, name] of migrationManifest) insert.run(id, name);

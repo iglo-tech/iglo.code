@@ -7,14 +7,14 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { layerFixtureDatabase } from "../src/persistence/testkit/fixtureDatabase.ts";
 import { runMigrations } from "../src/persistence/Migrations.ts";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { dropResumableFamilies, runMigrateDevDb } from "./migrate-dev-db.ts";
 
 const withDatabase = <A, E, R>(
   databasePath: string,
   effect: Effect.Effect<A, E, R | SqlClient.SqlClient>,
-) => effect.pipe(Effect.provide(NodeSqliteClient.layer({ filename: databasePath })));
+) => effect.pipe(Effect.provide(layerFixtureDatabase(databasePath)));
 
 const insertPeerLink = (sql: SqlClient.SqlClient) => sql`INSERT INTO peer_environment_links
   (environment_id, secret_name, label, urls_json, access, linked_at, expires_at)

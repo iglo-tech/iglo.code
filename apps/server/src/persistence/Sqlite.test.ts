@@ -10,6 +10,7 @@ import * as Path from "effect/Path";
 import * as CliError from "effect/cli/CliError";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { layerFixtureDatabase } from "./testkit/fixtureDatabase.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
@@ -60,7 +61,7 @@ it.effect("upgrades an existing database on a read-write worker connection", () 
       const sql = yield* SqlClient.SqlClient;
       yield* sql`PRAGMA journal_mode = WAL;`;
       yield* runMigrations({ toMigrationInclusive: 83 });
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
+    }).pipe(Effect.provide(layerFixtureDatabase(dbPath)));
 
     yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -118,7 +119,7 @@ const migrateTo = (toMigrationInclusive?: number) =>
   Effect.gen(function* () {
     const { dbPath } = yield* ServerConfig.ServerConfig;
     yield* runMigrations({ toMigrationInclusive }).pipe(
-      Effect.provide(NodeSqliteClient.layer({ filename: dbPath })),
+      Effect.provide(layerFixtureDatabase(dbPath)),
     );
   });
 
