@@ -1067,8 +1067,13 @@ current when an authorized change replaces a decision.
   after applying fork defaults. Wait for central confirmation before publishing changes,
   except when tightening access. The stricter value wins on reconnect. Preserve
   the keybindings bridge (on a fleet host the default sync and the seed finish before `Keybindings.start` returns, because a seed after the first pull overwrites the fleet's shortcuts), settings write lock, provider metadata allowlist, host-scoped access
-  and managed policy exclusions. New server and client fields stay local until explicitly
-  allowed. Keep microphone identifiers scoped to the host.
+  and managed policy exclusions. Every server and client field needs a scope in
+  [settingScopes.ts](../../../packages/contracts/src/settingScopes.ts), which the Fleet lists are
+  derived from. When upstream adds a field, type checking fails until it has one: use `"shared"`
+  unless it has a concrete reason to stay on one machine, and never share credentials, commands or
+  access policy. Keep microphone identifiers scoped to the host. Hosts import only values that
+  differ from the defaults. The first host wins a key, and a later host keeps its own replaced
+  values in `fleet-replaced-settings.json`.
   Keep Vite sessions isolated from the installed fleet.
   Preserve the separate `Bots` SQLite Durable Object (v2), its shared version counter,
   and the host-authenticated `/v1/bots` and `/v1/cards` routes alongside `Fleet` (v1).

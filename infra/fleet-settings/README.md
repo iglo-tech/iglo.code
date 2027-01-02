@@ -51,7 +51,9 @@ startup. Correct or remove the file before starting the server again.
 ```
 
 Start the server whose settings should win the initial import first. Then start the
-others. Each server fills missing keys only. Open an existing browser profile with
+others. Each server fills missing keys only, and only with values that differ from the
+defaults. If a later server had its own value for a key that is already set, the central value
+replaces it and the old one is kept in `userdata/fleet-replaced-settings.json`. Open an existing browser profile with
 settings write access to import its non-default preferences. Once confirmed, the
 browser clears the old settings record. The theme is cached for page startup. Clients
 without write access can adjust preferences for their current session only. Microphone
