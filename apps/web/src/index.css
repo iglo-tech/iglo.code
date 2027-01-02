@@ -1984,7 +1984,8 @@ body {
   overflow: hidden;
 }
 
-#root {
+#root,
+#last-view {
   height: 100%;
   width: 100%;
   max-width: 100%;

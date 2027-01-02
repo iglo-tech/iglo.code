@@ -142,6 +142,8 @@ async function startDelay(target: number) {
 }
 
 interface Marks {
+  /** The saved picture of the chat is up, before the app itself: see src/lastView.ts. */
+  lastView?: number;
   sidebar?: number;
   thread?: number;
   composer?: number;
@@ -161,15 +163,17 @@ function observeStartup() {
     }
   }).observe({ type: "longtask", buffered: true });
   const shown = (selector: string) =>
-    [...document.querySelectorAll(selector)].some((element) => element.checkVisibility());
+    [...document.querySelectorAll(`#root ${selector}`)].some((element) =>
+      element.checkVisibility(),
+    );
   const check = () => {
     const now = performance.now();
     // The phone layout keeps the thread list in a closed drawer, so presence counts there.
+    if (!marks.lastView && document.getElementById("last-view")) marks.lastView = now;
     if (!marks.sidebar && document.querySelector('[data-testid^="sidebar-row"]'))
       marks.sidebar = now;
     if (!marks.thread && shown("[data-timeline-row-id]")) marks.thread = now;
-    if (!marks.composer && shown('[data-testid="composer-editor"], [data-chat-composer-form]'))
-      marks.composer = now;
+    if (!marks.composer && shown("[data-chat-composer-form]")) marks.composer = now;
     requestAnimationFrame(check);
   };
   requestAnimationFrame(check);

@@ -429,6 +429,14 @@
         color: var(--boot-foreground);
       }
 
+      #last-view {
+        position: fixed;
+        inset: 0;
+        contain: strict;
+        z-index: 2147483647;
+        background: inherit;
+      }
+
       #boot-shell-card {
         position: relative;
         z-index: 1;
@@ -752,6 +760,74 @@
         </div>
       </div>
     </div>
+    <script>
+      // Shows the chat as it was last drawn until the app has drawn it again. See src/lastView.ts.
+      window.lastViewShown = (async () => {
+        const { pathname, search, hash } = window.location;
+        const primary = JSON.parse(
+          window.localStorage.getItem("iglo-code:primary-environment:v1") ?? "null",
+        );
+        if (!primary || window.desktopBridge || search || hash) return;
+        const result = (request) =>
+          new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+        const opening = window.indexedDB.open("iglo-code:last-view:v1", 1);
+        opening.onupgradeneeded = () => opening.result.createObjectStore("views");
+        const database = await result(opening);
+        const key = pathname === "/" ? "home" : "last";
+        const range = window.IDBKeyRange.bound([key], [key, Infinity]);
+        const [view, ...markup] = await result(
+          database.transaction("views").objectStore("views").getAll(range),
+        );
+        database.close();
+        const root = document.documentElement;
+        if (
+          !view ||
+          view.environmentId !== primary.environmentId ||
+          (view.path !== pathname && key !== "home") ||
+          view.width !== window.innerWidth ||
+          view.themeId !== root.dataset.themeId ||
+          // Only a theme's colors are saved with the page; the default ones follow the class.
+          (view.themeId && view.dark !== root.classList.contains("dark"))
+        ) {
+          return;
+        }
+        const stylesheet = document.createElement("link");
+        stylesheet.rel = "stylesheet";
+        stylesheet.href = view.stylesheet;
+        stylesheet.dataset.lastView = "";
+        const styled = new Promise((resolve, reject) => {
+          stylesheet.onload = resolve;
+          stylesheet.onerror = reject;
+        });
+        document.head.append(stylesheet);
+        await styled;
+        // The server answers with this page for a file that an update removed.
+        if (!stylesheet.sheet?.cssRules.length) return stylesheet.remove();
+        if (!document.getElementById("boot-shell")) {
+          // Too late. The app waits for this same file, unless an update gave it another.
+          if (document.querySelector('link[rel="stylesheet"]:not([data-last-view])'))
+            stylesheet.remove();
+          return;
+        }
+        for (const [name, value] of view.rootVariables) root.style.setProperty(name, value);
+        for (const [name, value] of Object.entries(view.rootData)) {
+          if (value !== undefined) root.dataset[name] = value;
+        }
+        const element = document.createElement("div");
+        element.id = "last-view";
+        element.inert = true;
+        element.ariaHidden = "true";
+        element.dataset.landmarks = view.landmarks.join("|");
+        element.innerHTML = markup.join("");
+        document.body.append(element);
+        for (const scrolled of element.querySelectorAll("[data-scroll-top]")) {
+          scrolled.scrollTop = Number(scrolled.dataset.scrollTop);
+        }
+      })().catch(() => undefined);
+    </script>
     <script>
       const migrationPanel = document.getElementById("boot-shell-progress");
       const readMigrationProgress = window.desktopBridge?.getDatabaseMigrationProgress;
