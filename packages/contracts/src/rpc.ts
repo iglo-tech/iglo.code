@@ -405,6 +405,12 @@ import {
   PreviewSessionSnapshot,
 } from "./preview.ts";
 import {
+  ComposerDraftError,
+  ComposerDraftsEvent,
+  ComposerDraftWriteInput,
+  ComposerDraftWriteResult,
+} from "./composerDraft.ts";
+import {
   DeviceActionInput,
   DeviceCloseInput,
   DeviceConfigureInput,
@@ -779,6 +785,8 @@ export const WS_METHODS = {
   botsCardsSetStatus: "bots.cards.setStatus",
   botsCardsRunAction: "bots.cards.runAction",
   botsIntakeSend: "bots.intake.send",
+  composerDraftsSubscribe: "composerDrafts.subscribe",
+  composerDraftsWrite: "composerDrafts.write",
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -2884,6 +2892,19 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
   },
 );
 
+const WsComposerDraftsSubscribeRpc = Rpc.make(WS_METHODS.composerDraftsSubscribe, {
+  payload: Schema.Struct({}),
+  success: ComposerDraftsEvent,
+  error: Schema.Union([ComposerDraftError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsComposerDraftsWriteRpc = Rpc.make(WS_METHODS.composerDraftsWrite, {
+  payload: ComposerDraftWriteInput,
+  success: ComposerDraftWriteResult,
+  error: Schema.Union([ComposerDraftError, EnvironmentAuthorizationError]),
+});
+
 const WsHomeWidgetsSubscribeRpc = Rpc.make(WS_METHODS.homeWidgetsSubscribe, {
   payload: HomeWidgetListInput,
   success: HomeWidgetListResult,
@@ -3202,6 +3223,8 @@ export const WsRpcGroup = RpcGroup.make(
     success: Bots.IntakeResult,
     error: Schema.Union([Bots.BotsError, Bots.BotsUnavailableError, EnvironmentAuthorizationError]),
   }),
+  WsComposerDraftsSubscribeRpc,
+  WsComposerDraftsWriteRpc,
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,

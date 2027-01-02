@@ -36,6 +36,14 @@ current when an authorized change replaces a decision.
   at once and wraps the resume in a follow-up task, so its test expectations differ here
   (`UsageLimitRecoveryWorker.test.ts`, `TaskCancelUsageLimit.integration.test.ts`, and the
   unarchive story in `ThreadLifecycle.story.ts`, where an archived thread never resumes).
+- **Unsent drafts follow the user.** Ported from the unmerged upstream PR pingdotgg/t3code#67310, web only.
+  The fork adds: `writeId`/`unanswered`/`landed` on the write RPC and the `composer_draft_writes` table, so a
+  device that missed a save's reply cannot bring back a draft sent elsewhere; `busy`, which holds incoming text
+  during composition and dictation; no incoming change or save while an edit is pending; a cleared draft syncs at once;
+  a flush on `visibilitychange`; the caret kept by its words (`moveCaretWithText`); edits in different places joined (`mergeEdits`); a restored backup cannot hide or overwrite newer text (`doubtful`); and `captain` on a new chat.
+  The tables come from the fork-only migration `201_SyncedComposerDrafts`. If upstream merges its own
+  `ComposerDrafts` migration, append it under upstream's name with `CREATE TABLE IF NOT EXISTS` and keep 201.
+  Tests: `composerDrafts.test.ts`, `composerDraftSync.test.ts`.
 - **Voice choices are shared, not per device.** Upstream keeps the transcription destination, raw audio and cleanup
   consent in each browser's localStorage. Here they are client preferences (`voiceAudioChoice`, `voiceRawAudio`,
   `voiceCleanupGrant`) that sync through the server and Fleet, so one consent covers every client.
