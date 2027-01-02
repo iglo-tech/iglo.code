@@ -1,3 +1,4 @@
+import { type BrowserStorageKey, type BrowserStorage, browserLocalStorage } from "~/browserStorage";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useSyncExternalStore } from "react";
@@ -10,17 +11,20 @@ const THREAD_DETAILS_EXPANDED_KEY_PREFIX = "t3code:thread-details-expanded:v1:";
 const SECTIONS: ReadonlyArray<ThreadDetailsExpandableSection> = ["pullRequests", "issues"];
 
 const fallbackStorage = createMemoryStorage();
-const memoryOverrides = new Map<string, boolean>();
-const listenersByKey = new Map<string, Set<() => void>>();
+const isExpandedKey = (key: string): key is ReturnType<typeof storageKey> =>
+  key.startsWith(THREAD_DETAILS_EXPANDED_KEY_PREFIX);
 
-function storageKey(ref: ScopedThreadRef, section: ThreadDetailsExpandableSection): string {
-  return `${THREAD_DETAILS_EXPANDED_KEY_PREFIX}${scopedThreadKey(ref)}:${section}`;
+const memoryOverrides = new Map<BrowserStorageKey, boolean>();
+const listenersByKey = new Map<BrowserStorageKey, Set<() => void>>();
+
+function storageKey(ref: ScopedThreadRef, section: ThreadDetailsExpandableSection) {
+  return `${THREAD_DETAILS_EXPANDED_KEY_PREFIX}${scopedThreadKey(ref)}:${section}` as const;
 }
 
-function browserStorage(): Storage | null {
+function browserStorage(): BrowserStorage | null {
   if (typeof window === "undefined") return null;
   try {
-    const storage = window.localStorage;
+    const storage = browserLocalStorage();
     return typeof storage?.getItem === "function" &&
       typeof storage?.setItem === "function" &&
       typeof storage?.removeItem === "function"
@@ -31,7 +35,7 @@ function browserStorage(): Storage | null {
   }
 }
 
-function readKey(key: string): boolean {
+function readKey(key: BrowserStorageKey): boolean {
   const override = memoryOverrides.get(key);
   if (override !== undefined) return override;
   const storage = browserStorage();
@@ -43,13 +47,13 @@ function readKey(key: string): boolean {
   }
 }
 
-function notifyKey(key: string): void {
+function notifyKey(key: BrowserStorageKey): void {
   const listeners = listenersByKey.get(key);
   if (!listeners) return;
   for (const listener of listeners) listener();
 }
 
-function writeKey(key: string, expanded: boolean): void {
+function writeKey(key: BrowserStorageKey, expanded: boolean): void {
   const storage = browserStorage();
   if (!storage) {
     if (expanded) fallbackStorage.setItem(key, "1");
@@ -67,7 +71,7 @@ function writeKey(key: string, expanded: boolean): void {
   notifyKey(key);
 }
 
-function subscribeKey(key: string | null, listener: () => void): () => void {
+function subscribeKey(key: BrowserStorageKey | null, listener: () => void): () => void {
   if (key === null) return () => {};
   let listeners = listenersByKey.get(key);
   if (!listeners) {
@@ -90,7 +94,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
       }
       return;
     }
-    if (!event.key.startsWith(THREAD_DETAILS_EXPANDED_KEY_PREFIX)) return;
+    if (!isExpandedKey(event.key)) return;
     memoryOverrides.delete(event.key);
     notifyKey(event.key);
   };

@@ -1,3 +1,4 @@
+import { browserSessionStorage } from "~/browserStorage";
 import { parseNewThreadLink } from "@t3tools/client-runtime/prompt-links";
 import {
   type LinkedPrompt,
@@ -32,12 +33,12 @@ type Opener = typeof Opener.Type;
 // A reload, a tab the browser discarded, and Back all return to the same history entry, while
 // following the link again creates a new one. Only the new visit should launch the app.
 const launchedStorageKey = (historyEntryKey: string) =>
-  `t3code:prompt-link-launched:${historyEntryKey}`;
+  `t3code:prompt-link-launched:${historyEntryKey}` as const;
 
 function wasLaunched(historyEntryKey: string | undefined): boolean {
   if (!historyEntryKey) return false;
   try {
-    return sessionStorage.getItem(launchedStorageKey(historyEntryKey)) !== null;
+    return browserSessionStorage().getItem(launchedStorageKey(historyEntryKey)) !== null;
   } catch {
     return false;
   }
@@ -46,7 +47,7 @@ function wasLaunched(historyEntryKey: string | undefined): boolean {
 function markLaunched(historyEntryKey: string | undefined) {
   if (!historyEntryKey) return;
   try {
-    sessionStorage.setItem(launchedStorageKey(historyEntryKey), "1");
+    browserSessionStorage().setItem(launchedStorageKey(historyEntryKey), "1");
   } catch {}
 }
 

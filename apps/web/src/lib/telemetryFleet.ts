@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import type { ServerTelemetryStatus } from "@t3tools/contracts/server";
 import {
   isTelemetryTierBelow,
@@ -82,7 +83,7 @@ export const primaryTelemetryLockAtom = Atom.make(
 const LOCK_TIER_KEY = "t3code:telemetry-primary-lock";
 const readStoredLockTier = (): TelemetryTier | undefined => {
   try {
-    const stored = window.localStorage.getItem(LOCK_TIER_KEY);
+    const stored = browserLocalStorage().getItem(LOCK_TIER_KEY);
     return stored !== null && isTelemetryTier(stored) ? stored : undefined;
   } catch {
     return undefined;
@@ -90,8 +91,8 @@ const readStoredLockTier = (): TelemetryTier | undefined => {
 };
 const storeLockTier = (tier: TelemetryTier | undefined): void => {
   try {
-    if (tier === undefined) window.localStorage.removeItem(LOCK_TIER_KEY);
-    else window.localStorage.setItem(LOCK_TIER_KEY, tier);
+    if (tier === undefined) browserLocalStorage().removeItem(LOCK_TIER_KEY);
+    else browserLocalStorage().setItem(LOCK_TIER_KEY, tier);
   } catch {}
 };
 

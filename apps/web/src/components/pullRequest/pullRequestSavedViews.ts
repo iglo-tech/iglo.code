@@ -25,11 +25,11 @@ function pullRequestViewMatches(
 }
 
 export const PULL_REQUEST_SAVED_VIEWS = {
-  storageKey: "t3.pullRequests.savedViews",
-  schema: Schema.Array(
-    Schema.Struct({ ...SavedViewIdentity.fields, preferences: PullRequestListPreferencesSchema }),
-  ),
-  empty: [],
+  setting: "pullRequestSavedViews",
+  schema: Schema.Struct({
+    ...SavedViewIdentity.fields,
+    preferences: PullRequestListPreferencesSchema,
+  }),
   list: "pullRequest",
   placeholder: msg("PRs Requesting My Review"),
   suggestedName: (preferences) =>

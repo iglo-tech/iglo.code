@@ -1,3 +1,4 @@
+import { storageKey, wholeLocalStorage } from "~/browserStorage";
 import { type PullRequestRef, PullRequestReviewCommentDraft } from "@t3tools/contracts/pullRequest";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
@@ -99,7 +100,9 @@ function restoreReviewDrafts(persisted: unknown) {
 
 function browserStorage() {
   try {
-    return typeof localStorage !== "undefined" ? localStorage : undefined;
+    return typeof window !== "undefined"
+      ? wholeLocalStorage("t3code:pull-request-review-drafts:v1")
+      : undefined;
   } catch {
     return undefined;
   }
@@ -217,7 +220,7 @@ export const usePullRequestReviewStore = create<PullRequestReviewStoreState>()(
         }),
     }),
     {
-      name: "t3code:pull-request-review-drafts:v1",
+      name: storageKey("t3code:pull-request-review-drafts:v1"),
       storage: reviewDraftStorage,
       partialize: ({ drafts, summaries, commentBodies }) => ({ drafts, summaries, commentBodies }),
       merge: (persisted, current) => ({ ...current, ...restoreReviewDrafts(persisted).restored }),
@@ -225,9 +228,8 @@ export const usePullRequestReviewStore = create<PullRequestReviewStoreState>()(
   ),
 );
 
-const storageKey = usePullRequestReviewStore.persist?.getOptions().name;
-if (typeof window !== "undefined" && storageKey) {
-  const unsubscribe = subscribeLocalStorageKey(storageKey, () => {
+if (typeof window !== "undefined" && usePullRequestReviewStore.persist) {
+  const unsubscribe = subscribeLocalStorageKey("t3code:pull-request-review-drafts:v1", () => {
     void usePullRequestReviewStore.persist?.rehydrate();
   });
   import.meta.hot?.dispose(unsubscribe);

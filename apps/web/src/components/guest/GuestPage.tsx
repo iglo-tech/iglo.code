@@ -1,3 +1,4 @@
+import { browserSessionStorage } from "~/browserStorage";
 import { APP_DISPLAY_NAME } from "~/branding";
 import { useBroadcastModeEnabled } from "~/hooks/useBroadcastMode";
 import { GuestMessageId } from "@t3tools/contracts/baseSchemas";
@@ -86,7 +87,7 @@ const AWAITING_ROWS_LIMIT = 50;
 
 function readAwaitingRowIds(): ReadonlySet<GuestMessageId> {
   try {
-    const stored: unknown = JSON.parse(sessionStorage.getItem(AWAITING_ROWS_KEY) ?? "[]");
+    const stored: unknown = JSON.parse(browserSessionStorage().getItem(AWAITING_ROWS_KEY) ?? "[]");
     return new Set(
       Array.isArray(stored)
         ? stored.filter((id) => typeof id === "string").map((id) => GuestMessageId.make(id))
@@ -99,7 +100,10 @@ function readAwaitingRowIds(): ReadonlySet<GuestMessageId> {
 
 function writeAwaitingRowIds(ids: ReadonlySet<GuestMessageId>) {
   try {
-    sessionStorage.setItem(AWAITING_ROWS_KEY, JSON.stringify([...ids].slice(-AWAITING_ROWS_LIMIT)));
+    browserSessionStorage().setItem(
+      AWAITING_ROWS_KEY,
+      JSON.stringify([...ids].slice(-AWAITING_ROWS_LIMIT)),
+    );
   } catch {}
 }
 

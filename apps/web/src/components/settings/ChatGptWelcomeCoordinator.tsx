@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import { useAtomValue } from "@effect/atom-react";
 import { usesChatGptSharing } from "@t3tools/shared/usageLimits";
 import { T, Var } from "gt-react";
@@ -19,7 +20,7 @@ import { ChatGptUsageButton } from "./ChatGptUsageButton";
 const STORAGE_KEY = "t3:chatgpt-sharing-welcome:v1";
 function readAcknowledgedProfiles(): string[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    const value: unknown = JSON.parse(browserLocalStorage().getItem(STORAGE_KEY) ?? "[]");
     return Array.isArray(value)
       ? value.filter((key): key is string => typeof key === "string")
       : [];
@@ -53,7 +54,7 @@ export function ChatGptWelcomeCoordinator() {
     const updated = [...acknowledged, next.key];
     setAcknowledged(updated);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      browserLocalStorage().setItem(STORAGE_KEY, JSON.stringify(updated));
     } catch {}
   };
   return (

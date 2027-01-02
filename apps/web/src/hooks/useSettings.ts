@@ -31,6 +31,12 @@ import {
   subscribeBrowserClientSettingsWrites,
 } from "~/clientPersistenceStorage";
 import {
+  browserPreferencesImported,
+  keepReplacedPreferences,
+  missingFromShared,
+  storablePreferences,
+} from "~/legacyBrowserPreferences";
+import {
   getThemeDefinition,
   getThemePreviewSidebarArtwork,
   resolveThemeHalf,
@@ -248,9 +254,23 @@ function selectedTheme() {
   };
 }
 
-function applyPreferences(preferences: ClientSettingsPatch) {
+const sharedStoreListeners = new Set<(preferences: ClientSettingsPatch) => void>();
+
+/** Tells a store with its own copy of a preference what is shared; missing keys were never chosen. */
+export function onSharedPreferences(apply: (preferences: ClientSettingsPatch) => void) {
+  sharedStoreListeners.add(apply);
+  return () => {
+    sharedStoreListeners.delete(apply);
+  };
+}
+
+function applyPreferences(preferences: ClientSettingsPatch, updateStores = true) {
   confirmedPreferences = preferences;
   const next = { ...DEFAULT_CLIENT_SETTINGS, ...preferences };
+  // Ahead of the theme choice, which can name a custom theme from here.
+  const unsaved = queuedClientSettingsPatches.map(({ patch }) => patch);
+  const current: ClientSettingsPatch = Object.assign({}, preferences, ...unsaved);
+  if (updateStores) for (const apply of sharedStoreListeners) apply(current);
   if (next.themePreference) {
     const saved = next.themePreference;
     const current = selectedTheme();
@@ -312,7 +332,7 @@ export function useSharedPreferencesReady(): boolean {
   return hydrated && (applied || unsupported);
 }
 
-export function startClientPreferencesSync() {
+export function startClientPreferencesSync(readStores: () => ClientSettingsPatch = () => ({})) {
   let imported = false;
   const unsubscribeTheme = onThemeEdit(() => {
     void persistClientSettingsPatch({ themePreference: selectedTheme() });
@@ -341,29 +361,38 @@ export function startClientPreferencesSync() {
             (theme.theme !== "system" ||
               theme.appearance !== "system" ||
               Object.keys(theme.halves).length > 0);
-          if (saved || (customTheme && !preferences.themePreference)) {
-            const patch = {
-              ...(saved && changedPreferences(DEFAULT_CLIENT_SETTINGS, saved)),
-              ...(customTheme && { themePreference: theme }),
-            };
-            const confirmed =
-              Object.keys(patch).length === 0
-                ? preferences
-                : await savePreferences(source.environmentId, { importClientPreferences: patch });
-            if (confirmed) {
-              preferences = confirmed;
-              // A server from before a preference existed drops it, so this browser keeps its copy.
-              if (saved && Object.keys(patch).every((key) => key in confirmed))
-                clearMigratedClientSettings();
-            }
+          const firstImport = !browserPreferencesImported();
+          // Copies that stay in the browser count once, so an outdated one cannot return later.
+          const own = storablePreferences({
+            ...(firstImport && readStores()),
+            ...(saved && changedPreferences(DEFAULT_CLIENT_SETTINGS, saved)),
+            ...(customTheme &&
+              (firstImport || !preferences.themePreference) && { themePreference: theme }),
+          });
+          const save = async (patch: ServerSettingsPatch) =>
+            (await savePreferences(source.environmentId, patch)) ?? preferences;
+          const unshared = Struct.omit(own, Struct.keys(preferences));
+          if (Object.keys(unshared).length > 0)
+            preferences = await save({ importClientPreferences: unshared });
+          const additions = missingFromShared(own, preferences);
+          if (Object.keys(additions).length > 0)
+            preferences = await save({ clientPreferences: additions });
+          // A server from before a preference existed drops it, so this browser keeps its copy.
+          if (Object.keys(own).every((key) => key in preferences)) {
+            keepReplacedPreferences(own, preferences, true);
+            if (saved) clearMigratedClientSettings();
           }
           imported = true;
         }
         if (appAtomRegistry.get(preferencesSource) !== source) return;
+        if (!browserPreferencesImported())
+          keepReplacedPreferences(readStores(), preferences, false);
         applyPreferences({ ...preferences, ...sessionPreferences });
         setClientSettingsHydrationStatus("ready");
       }).catch((error) => {
-        if (appAtomRegistry.get(preferencesSource) === source) applyPreferences(source.preferences);
+        // The next try still has to find what the stores held before.
+        if (appAtomRegistry.get(preferencesSource) === source)
+          applyPreferences(source.preferences, imported);
         console.error("Could not import client preferences", safeErrorLogAttributes(error));
       });
     },
@@ -549,6 +578,26 @@ export function useClientSettings<T = ClientSettings>(
     selector ?? (selectWholeClientSettings as (settings: ClientSettings) => T),
     Equal.equals,
   );
+}
+
+/** Saves one preference for every device. Resolves once the save ended; the change shows at once. */
+export function saveSharedPreference<Key extends keyof ClientSettings>(
+  key: Key,
+  next: ClientSettings[Key] | ((current: ClientSettings[Key]) => ClientSettings[Key]),
+): Promise<void> {
+  const current = clientSettingsSnapshot[key];
+  const value = typeof next === "function" ? next(current) : next;
+  if (Equal.equals(current, value)) return Promise.resolve();
+  return persistClientSettingsPatch({ [key]: value });
+}
+
+/** Like `useLocalStorage`, for a preference that follows the user to every device. */
+export function useSharedPreference<Key extends keyof ClientSettings>(key: Key) {
+  const value = useClientSettings((settings) => settings[key]);
+  const setValue = (next: Parameters<typeof saveSharedPreference<Key>>[1]) => {
+    void saveSharedPreference(key, next);
+  };
+  return [value, setValue] as const;
 }
 
 export function mergeEnvironmentSettings(

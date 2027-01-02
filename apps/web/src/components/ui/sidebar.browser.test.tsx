@@ -20,7 +20,7 @@ function SidebarLayoutProbe() {
 
 it("restores collapsed and expanded desktop state after remounting", async () => {
   await page.viewport(1280, 800);
-  const storageKey = "sidebar_persistence_test";
+  const storageKey = "chat_thread_sidebar_open";
   localStorage.removeItem(storageKey);
   const layout = () => (
     <SidebarProvider storageKey={storageKey}>

@@ -1,3 +1,4 @@
+import { type BrowserStorageKey } from "~/browserStorage";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -69,7 +70,7 @@ type SidebarResizableOptions = {
     sidebarRoot: HTMLElement;
     wrapper: HTMLElement;
   }) => boolean;
-  storageKey?: string;
+  storageKey?: BrowserStorageKey;
 };
 
 type SidebarResolvedResizableOptions = {
@@ -85,7 +86,7 @@ type SidebarResolvedResizableOptions = {
     sidebarRoot: HTMLElement;
     wrapper: HTMLElement;
   }) => boolean;
-  storageKey: string | null;
+  storageKey: BrowserStorageKey | null;
 };
 
 type SidebarInstanceContextProps = {
@@ -145,7 +146,7 @@ function isMobileViewport(): boolean {
   return typeof window !== "undefined" && window.matchMedia(SIDEBAR_MOBILE_QUERY).matches;
 }
 
-function readStoredSidebarOpen(storageKey: string | undefined): boolean | null {
+function readStoredSidebarOpen(storageKey: BrowserStorageKey | undefined): boolean | null {
   if (!storageKey) return null;
   try {
     return getLocalStorageItem(storageKey, Schema.Boolean);
@@ -174,7 +175,11 @@ interface SidebarOpenState {
 }
 
 /** Per-provider open state, kept outside React so shortcuts can toggle it at event time. */
-function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undefined, m: M) {
+function createSidebarOpenStore(
+  defaultOpen: boolean,
+  storageKey: BrowserStorageKey | undefined,
+  m: M,
+) {
   let state: SidebarOpenState = {
     open: readStoredSidebarOpen(storageKey) ?? defaultOpen,
     openMobile: false,
@@ -238,7 +243,7 @@ function SidebarProvider({
   ...props
 }: React.ComponentProps<"div"> & {
   defaultOpen?: boolean;
-  storageKey?: string;
+  storageKey?: BrowserStorageKey;
 }) {
   const isMobile = useMediaQuery(SIDEBAR_MOBILE_QUERY);
   const m = useStableCallback(useMessages());

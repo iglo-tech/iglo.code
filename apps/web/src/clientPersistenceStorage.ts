@@ -14,13 +14,13 @@ import {
   getLocalStorageItem,
   setLocalStorageItem,
   LocalStorageOperationError,
-  readLocalStorageValue,
   removeLocalStorageItem,
 } from "./hooks/useLocalStorage";
-import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "./appearanceFonts";
-import { clearLegacyVoiceChoices, readLegacyVoiceChoices } from "./speech/legacyVoiceChoices";
+import {
+  clearLegacyBrowserPreferences,
+  readLegacyBrowserPreferences,
+} from "./legacyBrowserPreferences";
 
-const RESIZE_IMAGE_ATTACHMENTS_KEY = "t3code.resizeImageAttachments";
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";
 const FORK_CLIENT_DEFAULTS_VERSION_KEY = "iglo-code:fork-client-defaults-version";
 const ForkClientDefaultsVersion = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -46,27 +46,9 @@ export function readBrowserClientSettings(): ClientSettings | null {
   }
 
   const stored = getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, SavedClientSettings);
-  const advancedTypography = readLocalStorageValue(
-    TYPOGRAPHY_ADVANCED_STORAGE_KEY,
-    false,
-    Schema.Boolean,
-  );
-  const resizeImageAttachments = readLocalStorageValue(
-    RESIZE_IMAGE_ATTACHMENTS_KEY,
-    true,
-    Schema.Boolean,
-  );
-  const voice = readLegacyVoiceChoices();
+  const legacy = readLegacyBrowserPreferences();
   const saved =
-    advancedTypography || !resizeImageAttachments || Object.keys(voice).length > 0
-      ? {
-          ...(stored ?? DEFAULT_CLIENT_SETTINGS),
-          advancedTypography: advancedTypography || (stored?.advancedTypography ?? false),
-          resizeImageAttachments:
-            resizeImageAttachments && (stored ?? DEFAULT_CLIENT_SETTINGS).resizeImageAttachments,
-          ...voice,
-        }
-      : stored;
+    Object.keys(legacy).length > 0 ? { ...(stored ?? DEFAULT_CLIENT_SETTINGS), ...legacy } : stored;
   const appliedVersion = readForkClientDefaultsVersion();
   if (appliedVersion >= FORK_CLIENT_DEFAULTS_VERSION) {
     return saved;
@@ -93,9 +75,7 @@ export function writeBrowserClientSettings(settings: ClientSettings): void {
   }
 
   setLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, settings, ClientSettingsSchema);
-  removeLocalStorageItem(TYPOGRAPHY_ADVANCED_STORAGE_KEY);
-  removeLocalStorageItem(RESIZE_IMAGE_ATTACHMENTS_KEY);
-  clearLegacyVoiceChoices();
+  clearLegacyBrowserPreferences();
 }
 
 /** Storage events fire only for other tabs' writes; a null key means storage was cleared. */
@@ -115,7 +95,5 @@ export function subscribeBrowserClientSettingsWrites(onChange: () => void): () =
 
 export function clearMigratedClientSettings(): void {
   removeLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY);
-  removeLocalStorageItem(TYPOGRAPHY_ADVANCED_STORAGE_KEY);
-  removeLocalStorageItem(RESIZE_IMAGE_ATTACHMENTS_KEY);
-  clearLegacyVoiceChoices();
+  clearLegacyBrowserPreferences();
 }

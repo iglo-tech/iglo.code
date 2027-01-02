@@ -1,3 +1,4 @@
+import { storageKey, wholeLocalStorage } from "~/browserStorage";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts/browserProfile";
 import { ChatFileAttachment } from "@t3tools/contracts/chatAttachment";
@@ -159,10 +160,12 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
         }),
     }),
     {
-      name: "t3code:closed-views:v2",
+      name: storageKey("t3code:closed-views:v2"),
       storage: createJSONStorage(() => {
         try {
-          return resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined);
+          return resolveStorage(
+            typeof window !== "undefined" ? wholeLocalStorage("t3code:closed-views:v2") : undefined,
+          );
         } catch {
           return createMemoryStorage();
         }

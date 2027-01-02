@@ -1,3 +1,4 @@
+import { type BrowserStorageKey } from "~/browserStorage";
 import { useGT } from "gt-react";
 import {
   type CSSProperties,
@@ -32,7 +33,7 @@ interface PreviewPanelShellProps {
   /** Resolve the return target after unmount, when controls hidden by the panel are visible again. */
   restoreFocusOnUnmount?: (origin: HTMLElement | null) => HTMLElement | null;
   /** Use a distinct key per surface to keep remembered widths independent. */
-  widthStorageKey?: string;
+  widthStorageKey?: BrowserStorageKey;
   defaultWidth?: number;
   onMouseDown?: MouseEventHandler<HTMLDivElement>;
   onMouseUp?: MouseEventHandler<HTMLDivElement>;

@@ -2,6 +2,12 @@ import * as Schema from "effect/Schema";
 import * as Record from "effect/Record";
 import { useSyncExternalStore } from "react";
 
+import {
+  browserLocalStorage,
+  type BrowserStorage,
+  type BrowserStorageKey,
+} from "../browserStorage";
+
 export class LocalStorageOperationError extends Schema.TaggedError<LocalStorageOperationError>()(
   "LocalStorageOperationError",
   {
@@ -29,14 +35,14 @@ const fallbackStorage: Storage = (() => {
   };
 })();
 
-const getStorage = (): Storage =>
-  typeof window !== "undefined" ? window.localStorage : fallbackStorage;
+const getStorage = (): BrowserStorage =>
+  typeof window !== "undefined" ? browserLocalStorage() : fallbackStorage;
 
 // Values the browser refused to store for writers that opted in with `keepRejected`, so this
 // session still reads them back. A later write or another tab's change to the key supersedes them.
 const unsavedValues = new Map<string, string>();
 let watchingOtherTabs = false;
-const keepUnsaved = (key: string, value: string) => {
+const keepUnsaved = (key: BrowserStorageKey, value: string) => {
   unsavedValues.set(key, value);
   if (watchingOtherTabs || typeof window === "undefined") return;
   watchingOtherTabs = true;
@@ -51,7 +57,7 @@ const keepUnsaved = (key: string, value: string) => {
   );
 };
 
-const read = (key: string) => {
+const read = (key: BrowserStorageKey) => {
   const unsaved = unsavedValues.get(key);
   if (unsaved !== undefined) return unsaved;
   try {
@@ -61,7 +67,7 @@ const read = (key: string) => {
   }
 };
 
-const decode = <T, E>(key: string, schema: Schema.Codec<T, E>, value: string) => {
+const decode = <T, E>(key: BrowserStorageKey, schema: Schema.Codec<T, E>, value: string) => {
   try {
     return Schema.decodeSync(Schema.fromJsonString(schema))(value);
   } catch (cause) {
@@ -69,7 +75,7 @@ const decode = <T, E>(key: string, schema: Schema.Codec<T, E>, value: string) =>
   }
 };
 
-const encode = <T, E>(key: string, schema: Schema.Codec<T, E>, value: T) => {
+const encode = <T, E>(key: BrowserStorageKey, schema: Schema.Codec<T, E>, value: T) => {
   try {
     return Schema.encodeSync(Schema.fromJsonString(schema))(value);
   } catch (cause) {
@@ -77,12 +83,15 @@ const encode = <T, E>(key: string, schema: Schema.Codec<T, E>, value: T) => {
   }
 };
 
-export const getLocalStorageItem = <T, E>(key: string, schema: Schema.Codec<T, E>): T | null => {
+export const getLocalStorageItem = <T, E>(
+  key: BrowserStorageKey,
+  schema: Schema.Codec<T, E>,
+): T | null => {
   const item = read(key);
   return item === null ? null : decode(key, schema, item);
 };
 
-const writeItem = (key: string, value: string, keepRejected: boolean) => {
+const writeItem = (key: BrowserStorageKey, value: string, keepRejected: boolean) => {
   try {
     getStorage().setItem(key, value);
     unsavedValues.delete(key);
@@ -93,10 +102,13 @@ const writeItem = (key: string, value: string, keepRejected: boolean) => {
   }
 };
 
-export const setLocalStorageItem = <T, E>(key: string, value: T, schema: Schema.Codec<T, E>) =>
-  writeItem(key, encode(key, schema, value), false);
+export const setLocalStorageItem = <T, E>(
+  key: BrowserStorageKey,
+  value: T,
+  schema: Schema.Codec<T, E>,
+) => writeItem(key, encode(key, schema, value), false);
 
-export const removeLocalStorageItem = (key: string) => {
+export const removeLocalStorageItem = (key: BrowserStorageKey) => {
   unsavedValues.delete(key);
   try {
     getStorage().removeItem(key);
@@ -111,7 +123,7 @@ interface LocalStorageChangeDetail {
   key: string;
 }
 
-function dispatchLocalStorageChange(key: string) {
+function dispatchLocalStorageChange(key: BrowserStorageKey) {
   if (typeof window === "undefined") return;
   try {
     window.dispatchEvent(
@@ -124,7 +136,7 @@ function dispatchLocalStorageChange(key: string) {
   }
 }
 
-function readSerializedValue(key: string): string | null {
+function readSerializedValue(key: BrowserStorageKey): string | null {
   try {
     return read(key);
   } catch (error) {
@@ -134,7 +146,7 @@ function readSerializedValue(key: string): string | null {
 }
 
 function decodeOrInitial<T, E>(
-  key: string,
+  key: BrowserStorageKey,
   schema: Schema.Codec<T, E>,
   serializedValue: string | null,
   initialValue: T,
@@ -151,7 +163,7 @@ function decodeOrInitial<T, E>(
 }
 
 export function readLocalStorageValue<T, E>(
-  key: string,
+  key: BrowserStorageKey,
   initialValue: T,
   schema: Schema.Codec<T, E>,
 ): T {
@@ -159,7 +171,7 @@ export function readLocalStorageValue<T, E>(
 }
 
 /** Fires on writes from this tab and from other tabs. */
-export function subscribeLocalStorageKey(key: string, onChange: () => void): () => void {
+export function subscribeLocalStorageKey(key: BrowserStorageKey, onChange: () => void): () => void {
   const handleStorageChange = (event: StorageEvent) => {
     if (event.key === key || event.key === null) {
       onChange();
@@ -180,7 +192,7 @@ export function subscribeLocalStorageKey(key: string, onChange: () => void): () 
 }
 
 export function writeLocalStorageValue<T, E>(
-  key: string,
+  key: BrowserStorageKey,
   value: T | ((val: T) => T),
   initialValue: T,
   schema: Schema.Codec<T, E>,
@@ -227,7 +239,7 @@ export function writeLocalStorageValue<T, E>(
 }
 
 export function useLocalStorage<T, E>(
-  key: string,
+  key: BrowserStorageKey,
   initialValue: T,
   schema: Schema.Codec<T, E>,
 ): [T, (value: T | ((val: T) => T)) => void] {
@@ -245,7 +257,7 @@ export function useLocalStorage<T, E>(
   return [storedValue, setValue];
 }
 
-export function useUnsavedLocalStorageValue(key: string) {
+export function useUnsavedLocalStorageValue(key: BrowserStorageKey) {
   return useSyncExternalStore(
     (onChange) => subscribeLocalStorageKey(key, onChange),
     () => unsavedValues.has(key),

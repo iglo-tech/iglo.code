@@ -1,3 +1,4 @@
+import { hasBrowserDatabases, openBrowserDatabase } from "~/browserStorage";
 import {
   ConnectionCatalogDocument,
   type ConnectionCatalogDocument as ConnectionCatalogDocumentType,
@@ -189,14 +190,14 @@ function persistenceError(operation: keyof typeof PERSISTENCE_FAILURE, cause: un
 
 const openDatabase = Effect.fn("web.connectionStorage.openDatabase")(function* () {
   return yield* Effect.callback<IDBDatabase, ConnectionTransientError>((resume) => {
-    if (typeof indexedDB === "undefined") {
+    if (!hasBrowserDatabases()) {
       resume(
         catalogFailure("open", null, msg("IndexedDB is unavailable in this browser context.")),
       );
       return;
     }
     try {
-      const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+      const request = openBrowserDatabase(DATABASE_NAME, DATABASE_VERSION);
       request.addEventListener("upgradeneeded", () => {
         if (!request.result.objectStoreNames.contains(CATALOG_STORE_NAME)) {
           request.result.createObjectStore(CATALOG_STORE_NAME);

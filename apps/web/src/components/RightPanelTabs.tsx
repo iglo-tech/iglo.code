@@ -1,3 +1,4 @@
+import { type BrowserStorageKey } from "~/browserStorage";
 import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
 import { contextMenuSourceOf } from "../contextMenuSource";
@@ -135,7 +136,7 @@ export interface RightPanelTabsProps {
   restoreFocusOnUnmount?: (origin: HTMLElement | null) => HTMLElement | null;
   keybindings: ResolvedKeybindingsConfig;
   getShortcutContext: () => ShortcutMatchContext;
-  widthStorageKey?: string;
+  widthStorageKey?: BrowserStorageKey;
   defaultWidth?: number;
   inlineSize?: PreviewPanelInlineSize;
   layoutControls?: ReactNode;

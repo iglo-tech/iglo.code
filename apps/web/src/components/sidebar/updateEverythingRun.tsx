@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import { useAtomValue } from "@effect/atom-react";
 import { AVAILABLE_CONNECTION_STATE } from "@t3tools/client-runtime/connection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -372,7 +373,7 @@ export function saveUpdateEverythingResult(result: UpdateEverythingResult): void
     ];
   });
   try {
-    window.localStorage.setItem(
+    browserLocalStorage().setItem(
       SAVED_RESULT_KEY,
       JSON.stringify({
         savedAt: Date.now(),
@@ -390,15 +391,15 @@ export function saveUpdateEverythingResult(result: UpdateEverythingResult): void
 
 export function clearSavedUpdateEverythingResult(): void {
   try {
-    window.localStorage.removeItem(SAVED_RESULT_KEY);
+    browserLocalStorage().removeItem(SAVED_RESULT_KEY);
   } catch {}
 }
 
 function takeSavedUpdateEverythingResult(): typeof SavedResult.Type | null {
   try {
-    const raw = window.localStorage.getItem(SAVED_RESULT_KEY);
+    const raw = browserLocalStorage().getItem(SAVED_RESULT_KEY);
     if (raw === null) return null;
-    window.localStorage.removeItem(SAVED_RESULT_KEY);
+    browserLocalStorage().removeItem(SAVED_RESULT_KEY);
     return Option.getOrNull(
       Option.filter(
         decodeSavedResult(raw),

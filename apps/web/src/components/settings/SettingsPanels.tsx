@@ -1,3 +1,4 @@
+import { useSharedPreference } from "~/hooks/useSettings";
 import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -15,7 +16,7 @@ import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { CheckIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
@@ -31,7 +32,6 @@ import {
   ScreenReaderAnnouncements,
   ToolCallVisibility,
   type IdleCompactionMode,
-  type SidebarProjectGroupingMode,
   type DiffLayout,
   type ResponseStreamingMode,
   type QuitConfirmationMode,
@@ -123,8 +123,6 @@ import {
   hasChangedBackgroundActivitySettings,
   isProjectGroupingEnabled,
   projectGroupingModeFromToggle,
-  readLastEnabledProjectGroupingMode,
-  rememberEnabledProjectGroupingMode,
   syncAutoSettleDaysField,
 } from "./SettingsPanels.logic";
 import {
@@ -994,8 +992,8 @@ export function GeneralSettingsPanel() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const lastEnabledProjectGroupingMode = useRef<SidebarProjectGroupingMode>(
-    readLastEnabledProjectGroupingMode(),
+  const [lastProjectGrouping, setLastProjectGrouping] = useSharedPreference(
+    "sidebarLastProjectGrouping",
   );
   const languageValue = SUPPORTED_LOCALES.includes(settings.language)
     ? settings.language
@@ -1081,13 +1079,12 @@ export function GeneralSettingsPanel() {
               checked={isProjectGroupingEnabled(settings.sidebarProjectGroupingMode)}
               onCheckedChange={(checked) => {
                 if (!checked && settings.sidebarProjectGroupingMode !== "separate") {
-                  lastEnabledProjectGroupingMode.current = settings.sidebarProjectGroupingMode;
-                  rememberEnabledProjectGroupingMode(settings.sidebarProjectGroupingMode);
+                  setLastProjectGrouping(settings.sidebarProjectGroupingMode);
                 }
                 updateSettings({
                   sidebarProjectGroupingMode: projectGroupingModeFromToggle(
                     checked,
-                    lastEnabledProjectGroupingMode.current,
+                    lastProjectGrouping,
                   ),
                 });
               }}

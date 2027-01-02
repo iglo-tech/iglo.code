@@ -1,3 +1,4 @@
+import { openBrowserCache } from "~/browserStorage";
 import { useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -38,12 +39,10 @@ function loadCachedAcpRegistryIcon(iconUrl: string): Promise<Blob> {
   if (pending) return pending;
   const load = (async () => {
     let cache: Cache | null = null;
-    if (typeof caches !== "undefined") {
-      try {
-        cache = await caches.open(ACP_REGISTRY_ICON_CACHE);
-      } catch {
-        // Privacy modes may expose CacheStorage but reject access; icons still load from the allowlisted CDN.
-      }
+    try {
+      cache = await openBrowserCache(ACP_REGISTRY_ICON_CACHE);
+    } catch {
+      // Privacy modes may expose CacheStorage but reject access; icons still load from the allowlisted CDN.
     }
     if (cache !== null) {
       try {

@@ -17,7 +17,6 @@ import {
 import { T, Var, useGT, useMessages, plural, part } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import * as Schema from "effect/Schema";
 import { AlertTriangleIcon, EllipsisIcon, TicketIcon } from "lucide-react";
 import {
   createContext,
@@ -30,8 +29,11 @@ import {
   useState,
 } from "react";
 
-import { useLocalStorage, writeLocalStorageValue } from "../../hooks/useLocalStorage";
-import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
+import {
+  useSharedPreference,
+  useClientSettings,
+  usePrimarySettings,
+} from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import {
   deriveProviderInstanceEntries,
@@ -853,14 +855,6 @@ function PoolSection({
   );
 }
 
-const SHOW_OTHER_MODELS_KEY = "t3code:usage-limits:show-other-models";
-
-// A choice storage rejects still applies for this session.
-const saveShowOtherModels = (show: boolean) =>
-  writeLocalStorageValue(SHOW_OTHER_MODELS_KEY, show, false, Schema.Boolean, {
-    keepRejected: true,
-  });
-
 export function UsageLimitsPooled({
   presentations,
   now,
@@ -871,7 +865,7 @@ export function UsageLimitsPooled({
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const gt = useGT();
   const m = useMessages();
-  const [showOtherModels] = useLocalStorage(SHOW_OTHER_MODELS_KEY, false, Schema.Boolean);
+  const [showOtherModels, setShowOtherModels] = useSharedPreference("usageShowOtherModels");
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
@@ -891,7 +885,7 @@ export function UsageLimitsPooled({
               pool={pool}
               now={now}
               showOtherModels={showOtherModels}
-              onShowOtherModelsChange={saveShowOtherModels}
+              onShowOtherModelsChange={setShowOtherModels}
             />
           </Fragment>
         ))}

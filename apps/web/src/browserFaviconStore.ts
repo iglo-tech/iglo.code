@@ -1,3 +1,4 @@
+import { storageKey, wholeLocalStorage } from "~/browserStorage";
 import {
   parseScopedProjectKey,
   scopedProjectKey,
@@ -84,7 +85,7 @@ function resolveBrowserFaviconStorage(): StateStorage {
   let primary: Storage;
   try {
     if (typeof window === "undefined") return fallback;
-    primary = window.localStorage;
+    primary = wholeLocalStorage(BROWSER_FAVICON_STORAGE_KEY);
   } catch {
     return fallback;
   }
@@ -153,7 +154,7 @@ export const useBrowserFaviconStore = create<BrowserFaviconStoreState>()(
         }),
     }),
     {
-      name: BROWSER_FAVICON_STORAGE_KEY,
+      name: storageKey(BROWSER_FAVICON_STORAGE_KEY),
       version: 1,
       storage: createJSONStorage(resolveBrowserFaviconStorage),
       partialize: (state) => ({ byKey: state.byKey }),

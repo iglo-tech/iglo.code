@@ -179,7 +179,7 @@ import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
-import { useClientSettings } from "../hooks/useSettings";
+import { useSharedPreference, useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import {
@@ -475,8 +475,6 @@ const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
 const WORKFLOWS_SHELF_EXPANDED_KEY = "iglo-code:sidebar:workflows-expanded";
 const SCHEDULED_SHELF_EXPANDED_KEY = "t3code:sidebar:scheduled-expanded";
-const ATTENTION_SCOPE_KEY = "iglo-code:sidebar:attention-scope";
-const BOTS_SCOPE_KEY = "iglo-code:sidebar:bots-scope";
 
 const inboxReturns = createInboxReturnTracker();
 const sortSettled = createMemoizedSettledThreadSorter<EnvironmentThreadShell>();
@@ -1308,12 +1306,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   // A selection made under one scope can hold threads the next scope hides.
   // The viewport outlives the scope and does not anchor, so a new list starts at the top.
-  const [attentionScope, setAttentionScope] = useLocalStorage(
-    ATTENTION_SCOPE_KEY,
-    false,
-    Schema.Boolean,
-  );
-  const [botsScope, setBotsScope] = useLocalStorage(BOTS_SCOPE_KEY, false, Schema.Boolean);
+  const [attentionScope, setAttentionScope] = useSharedPreference("sidebarAttentionScope");
+  const [botsScope, setBotsScope] = useSharedPreference("sidebarBotsScope");
   const bots = useActiveBots();
   const renameBot = useBotRename();
   const setProjectScopeKeys = (keys: readonly string[]) => {

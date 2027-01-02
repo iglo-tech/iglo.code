@@ -699,6 +699,15 @@ export default defineConfig({
         },
       },
       {
+        // A key outside the registry is a preference that silently stays in one browser.
+        files: ["apps/web/src/**", "packages/client-runtime/src/**"],
+        excludeFiles: [
+          "apps/web/src/browserStorage.ts",
+          "**/*.{test,spec,story}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+        ],
+        rules: { "t3code/no-raw-browser-storage": "error" },
+      },
+      {
         // Raw ResizeObserver state commits miss the paint; observeResize flushes derived layout together.
         files: ["apps/web/src/**"],
         excludeFiles: [

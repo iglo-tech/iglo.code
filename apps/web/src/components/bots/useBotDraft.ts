@@ -1,3 +1,4 @@
+import { type BrowserStorageKey } from "~/browserStorage";
 import * as Schema from "effect/Schema";
 import { useMessages } from "gt-react";
 import { useSyncExternalStore } from "react";
@@ -51,7 +52,7 @@ export function useBotDraft(
   cardId?: string,
   onSent?: () => void,
 ) {
-  const key = "iglo:bot-draft:v1:" + JSON.stringify([scope, botId, cardId]);
+  const key = `iglo:bot-draft:v1:${JSON.stringify([scope, botId, cardId])}` as const;
   const draftTarget = DraftId.make(key);
   const [value] = useLocalStorage(key, null, stored);
   const unsaved = useUnsavedLocalStorageValue(key);
@@ -128,7 +129,7 @@ export function useBotDraft(
 }
 
 async function submitDraft<T>(
-  key: string,
+  key: BrowserStorageKey,
   draftTarget: DraftId,
   value: Draft | null,
   images: readonly ComposerImageAttachment[],

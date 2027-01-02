@@ -3,14 +3,12 @@ import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { EditorId } from "@t3tools/contracts/editor";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import * as Schema from "effect/Schema";
 import { T } from "gt-react";
 import { PanelRightIcon } from "lucide-react";
 import { type KeyboardEvent as ReactKeyboardEvent, Suspense, useRef, useState } from "react";
 
 import type { DraftId } from "../../composerDraftStore";
-import { readLocalStorageValue, writeLocalStorageValue } from "../../hooks/useLocalStorage";
-import { getClientSettings } from "../../hooks/useSettings";
+import { saveSharedPreference, getClientSettings } from "../../hooks/useSettings";
 import { resolveShortcutCommand } from "../../keybindings";
 import { lazyPanel } from "../../lib/lazyPanel";
 import { isElementOfAnyWindow, useOwnerWindow } from "../../lib/ownerWindow";
@@ -31,11 +29,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { isCodeSearchEscape } from "./fileEditorDismissal";
 import { FileLinkOpenerContext } from "./fileLinkOpener";
-import {
-  isMarkdownPreviewFile,
-  RENDER_MARKDOWN_IN_DIALOG_STORAGE_KEY,
-  RENDER_MARKDOWN_STORAGE_KEY,
-} from "./filePreviewMode";
+import { isMarkdownPreviewFile } from "./filePreviewMode";
 
 const FilePreviewPanel = lazyPanel(() => import("./FilePreviewPanel"));
 
@@ -188,12 +182,7 @@ export function FilePreviewDialogHost(props: {
     const { relativePath, line, revealRequestId } = file;
     // The panel remembers its own Markdown view; keep the one being read.
     if (line === undefined && isMarkdownPreviewFile(relativePath)) {
-      writeLocalStorageValue(
-        RENDER_MARKDOWN_STORAGE_KEY,
-        readLocalStorageValue(RENDER_MARKDOWN_IN_DIALOG_STORAGE_KEY, true, Schema.Boolean),
-        false,
-        Schema.Boolean,
-      );
+      void saveSharedPreference("renderMarkdownFiles", getClientSettings().renderMarkdownInDialog);
     }
     // The panel can mount before the dialog unmounts. Move the same reveal with its position.
     savePosition.current?.();

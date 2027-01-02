@@ -39,7 +39,7 @@ import {
   useSetEnvironmentPinned,
 } from "../../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../../hooks/useOrderWhileOpen";
-import { usePrimarySettings } from "../../hooks/useSettings";
+import { useSharedPreference, usePrimarySettings } from "../../hooks/useSettings";
 import { resolveHour12 } from "../../timestampFormat";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations } from "../../state/presentation";
@@ -115,11 +115,7 @@ import {
   providersWithUsage,
   rankProvidersByMetric,
 } from "./usageProviders";
-import {
-  readUsagePagePreferences,
-  saveUsagePagePreferences,
-  type UsagePagePreferences,
-} from "./usagePagePreferences";
+import { saveUsagePagePreferences, type UsagePagePreferences } from "./usagePagePreferences";
 import { useNavigateToMainApp } from "../sidebar/mainAppLocation";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
@@ -195,8 +191,13 @@ function UsageModelDialogHost({
   );
 }
 
+const usageWindowSelection = (days: UsagePagePreferences["windowDays"]) => ({
+  days,
+  window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
+});
+
 export function UsagePage() {
-  const [preferences, setPreferences] = useState(readUsagePagePreferences);
+  const [preferences] = useSharedPreference("usagePage");
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const hour12 = usePrimarySettings((settings) => resolveHour12(settings.timestampFormat));
   const gt = useGT();
@@ -210,14 +211,12 @@ export function UsagePage() {
     });
     return shortcut ? gt`${{ label: m(option.label) }} (${{ shortcut }})` : m(option.label);
   };
-  const [windowSelection, setWindowSelection] = useState(() => ({
-    days: preferences.windowDays,
-    window: makeWindow(
-      preferences.windowDays,
-      undefined,
-      preferences.windowDays === 1 ? "hour" : "day",
-    ),
-  }));
+  const [windowSelection, setWindowSelection] = useState(() =>
+    usageWindowSelection(preferences.windowDays),
+  );
+  // The choice can arrive after the page opens, or change on another device.
+  if (windowSelection.days !== preferences.windowDays)
+    setWindowSelection(usageWindowSelection(preferences.windowDays));
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -257,16 +256,12 @@ export function UsagePage() {
   );
 
   const updatePreferences = (patch: Partial<UsagePagePreferences>) => {
-    setPreferences((current) => ({ ...current, ...patch }));
     saveUsagePagePreferences(patch);
   };
   const selectWindow = (days: number) => {
     if (!isUsageWindowDays(days)) return;
     updatePreferences({ windowDays: days });
-    setWindowSelection({
-      days,
-      window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
-    });
+    setWindowSelection(usageWindowSelection(days));
   };
   const selectMetric = (nextMetric: UsageMetric) => {
     if (nextMetric === "limits") setLimitsNow(Date.now());

@@ -1,3 +1,4 @@
+import { type BrowserStorageKey } from "~/browserStorage";
 import * as Schema from "effect/Schema";
 import { type PointerEvent as ReactPointerEvent, useLayoutEffect } from "react";
 
@@ -17,7 +18,7 @@ const UNSAVED_WIDTH = { width: null, overshoot: 0 };
 export const RESIZABLE_WIDTH_PROPERTY = "--resizable-width";
 
 export interface UseResizableWidthOptions {
-  readonly storageKey: string;
+  readonly storageKey: BrowserStorageKey;
   readonly defaultWidth: number;
   readonly minWidth: number;
   readonly maxWidth: number;
@@ -60,7 +61,7 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
   });
   const currentStorageKey = useStableCallback(() => storageKey);
 
-  const commitWidth = useStableCallback((nextStorageKey: string, nextWidth: number) => {
+  const commitWidth = useStableCallback((nextStorageKey: BrowserStorageKey, nextWidth: number) => {
     const nextStored =
       nextWidth > softMaxWidth
         ? { width: nextWidth, overshoot: nextWidth - softMaxWidth }

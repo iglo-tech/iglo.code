@@ -1,3 +1,4 @@
+import { hasBrowserDatabases, openBrowserDatabase } from "~/browserStorage";
 import { msg } from "gt-react";
 import { MarkedText, translatableMessage } from "@t3tools/client-runtime/errors";
 import { DpopProof } from "@t3tools/client-runtime/relay";
@@ -42,7 +43,7 @@ function dpopError(message: string, cause?: unknown) {
 
 function openDpopDatabase(): Effect.Effect<IDBDatabase, BrowserDpopError> {
   return Effect.callback<IDBDatabase, BrowserDpopError>((resume) => {
-    const request = indexedDB.open(DPOP_DATABASE_NAME, DPOP_DATABASE_VERSION);
+    const request = openBrowserDatabase(DPOP_DATABASE_NAME, DPOP_DATABASE_VERSION);
     request.addEventListener("error", () =>
       resume(
         Effect.fail(dpopError(msg("Could not open DPoP key storage."), request.error ?? undefined)),
@@ -58,7 +59,7 @@ function openDpopDatabase(): Effect.Effect<IDBDatabase, BrowserDpopError> {
 }
 
 function readStoredBrowserDpopKey(): Effect.Effect<BrowserDpopKey | null, BrowserDpopError> {
-  if (typeof indexedDB === "undefined") {
+  if (!hasBrowserDatabases()) {
     return Effect.succeed(null);
   }
   return Effect.acquireUseRelease(
@@ -83,7 +84,7 @@ function readStoredBrowserDpopKey(): Effect.Effect<BrowserDpopKey | null, Browse
 }
 
 function writeStoredBrowserDpopKey(key: BrowserDpopKey): Effect.Effect<void, BrowserDpopError> {
-  if (typeof indexedDB === "undefined") {
+  if (!hasBrowserDatabases()) {
     return Effect.void;
   }
   return Effect.acquireUseRelease(

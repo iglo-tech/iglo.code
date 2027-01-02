@@ -1,3 +1,4 @@
+import { wholeLocalStorage } from "~/browserStorage";
 import { EnvironmentId, ForwardCompatibleArray } from "@t3tools/contracts/baseSchemas";
 import { ComposerContextRecord } from "@t3tools/contracts/composerContext";
 import {
@@ -88,8 +89,11 @@ export function partitionStashAttachments(
 // Accessing localStorage itself can throw SecurityError before get/set.
 function resolveBaseStorage(): { storage: StateStorage; durable: boolean } {
   try {
-    if (typeof localStorage !== "undefined") {
-      return { storage: localStorage, durable: true };
+    if (typeof window !== "undefined") {
+      return {
+        storage: wholeLocalStorage(PROMPT_STASH_STORAGE_KEY, LEGACY_PROMPT_STASH_STORAGE_KEY),
+        durable: true,
+      };
     }
   } catch {}
   return { storage: createMemoryStorage(), durable: false };

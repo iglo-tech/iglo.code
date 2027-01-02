@@ -1,3 +1,4 @@
+import { browserLocalStorage, browserSessionStorage } from "~/browserStorage";
 import { Debouncer } from "@tanstack/react-pacer";
 import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
 import * as Schema from "effect/Schema";
@@ -164,10 +165,10 @@ function readPersistedState(): UiState | null {
     return initialState;
   }
   try {
-    const raw = window.localStorage.getItem(PERSISTED_STATE_KEY);
+    const raw = browserLocalStorage().getItem(PERSISTED_STATE_KEY);
     if (!raw) {
       for (const legacyKey of LEGACY_PERSISTED_STATE_KEYS) {
-        const legacyRaw = window.localStorage.getItem(legacyKey);
+        const legacyRaw = browserLocalStorage().getItem(legacyKey);
         if (!legacyRaw) {
           continue;
         }
@@ -183,22 +184,36 @@ function readPersistedState(): UiState | null {
 
 function writeTabProjectScope(projectKeys: readonly string[]): void {
   try {
-    window.sessionStorage.setItem(TAB_PROJECT_SCOPE_KEY, JSON.stringify(projectKeys));
+    browserSessionStorage().setItem(TAB_PROJECT_SCOPE_KEY, JSON.stringify(projectKeys));
   } catch {}
 }
+
+let tabHasProjectScope = false;
 
 // Each tab keeps its own project filter across reloads. The shared copy seeds
 // new tabs and app launches, where sessionStorage starts empty.
 function readInitialState(): UiState {
   const shared = readPersistedState() ?? initialState;
   try {
-    const raw = window.sessionStorage.getItem(TAB_PROJECT_SCOPE_KEY);
+    const raw = browserSessionStorage().getItem(TAB_PROJECT_SCOPE_KEY);
     if (raw !== null) {
+      tabHasProjectScope = true;
       return { ...shared, sidebarProjectScopeKeys: sanitizeStringArray(JSON.parse(raw)) };
     }
   } catch {}
-  writeTabProjectScope(shared.sidebarProjectScopeKeys);
   return shared;
+}
+
+/** The filter picked last on any device. Only a tab without one of its own takes it. */
+export function adoptSharedProjectScope(projectKeys: readonly string[]): void {
+  if (!tabHasProjectScope) useUiStateStore.getState().setSidebarProjectScopeKeys(projectKeys);
+}
+
+/** From here on, a filter picked on another device no longer changes this tab. */
+export function keepTabProjectScope(): void {
+  if (tabHasProjectScope) return;
+  tabHasProjectScope = true;
+  writeTabProjectScope(useUiStateStore.getState().sidebarProjectScopeKeys);
 }
 
 export function persistState(state: UiState): boolean {
@@ -206,7 +221,7 @@ export function persistState(state: UiState): boolean {
     return false;
   }
   try {
-    window.localStorage.setItem(
+    browserLocalStorage().setItem(
       PERSISTED_STATE_KEY,
       JSON.stringify({
         projectExpandedById: state.projectExpandedById,
@@ -229,7 +244,7 @@ export function persistState(state: UiState): boolean {
     try {
       legacyKeysCleanedUp = true;
       for (const legacyKey of LEGACY_PERSISTED_STATE_KEYS) {
-        window.localStorage.removeItem(legacyKey);
+        browserLocalStorage().removeItem(legacyKey);
       }
     } catch {}
   }
@@ -457,6 +472,7 @@ useUiStateStore.subscribe((state, previous) => {
   }
   if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) {
     pendingPreferences.sidebarProjectScopeKeys = state.sidebarProjectScopeKeys;
+    tabHasProjectScope = true;
     writeTabProjectScope(state.sidebarProjectScopeKeys);
   }
   if (state.defaultAdvertisedEndpointKey !== previous.defaultAdvertisedEndpointKey) {

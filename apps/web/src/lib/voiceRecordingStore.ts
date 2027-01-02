@@ -1,3 +1,4 @@
+import { hasBrowserDatabases, openBrowserDatabase } from "~/browserStorage";
 import { readStoredComposerDrafts, useComposerDraftStore } from "../composerDraftStore";
 import { usePromptStashStore } from "../promptStashStore";
 
@@ -18,7 +19,7 @@ let database: Promise<IDBDatabase> | undefined;
 
 function openDatabase() {
   return (database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, 1);
+    const request = openBrowserDatabase(DATABASE_NAME, 1);
     request.addEventListener("upgradeneeded", () => {
       request.result.createObjectStore(STORE_NAME);
     });
@@ -86,7 +87,7 @@ async function pruneRecordings(now: number): Promise<void> {
 
 /** Recording names are unique (`recording-<ms>.wav`), so the name keys the bytes. */
 export function saveVoiceRecording(file: File): void {
-  if (typeof indexedDB === "undefined") return;
+  if (!hasBrowserDatabases()) return;
   const now = Date.now();
   const entry: StoredRecording = { file, savedAt: now };
   void withStore("readwrite", (store) => store.put(entry, file.name))
@@ -98,7 +99,7 @@ export async function readVoiceRecording(file: {
   readonly name: string;
   readonly sizeBytes: number;
 }): Promise<File | null> {
-  if (typeof indexedDB === "undefined") return null;
+  if (!hasBrowserDatabases()) return null;
   try {
     const entry = (await withStore("readonly", (store) => store.get(file.name))) as
       | StoredRecording
@@ -110,6 +111,6 @@ export async function readVoiceRecording(file: {
 }
 
 export function forgetVoiceRecording(name: string): void {
-  if (typeof indexedDB === "undefined") return;
+  if (!hasBrowserDatabases()) return;
   void withStore("readwrite", (store) => store.delete(name)).catch(() => undefined);
 }

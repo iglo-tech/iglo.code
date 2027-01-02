@@ -1,3 +1,4 @@
+import { type BrowserStorage } from "~/browserStorage";
 import type { ServerObservability } from "@t3tools/contracts/server";
 import {
   keepRoutineSample,
@@ -39,7 +40,7 @@ export const makeBrowserTraceExporter = Effect.fnUntraced(function* (options: {
   readonly subscribe: (update: (policy: UploadPolicy | null) => void) => () => void;
   readonly subscribePageHidden: (update: (hidden: boolean) => void) => () => void;
   /** Holds OTLP bodies a hidden page could not upload until the next page load sends them. */
-  readonly storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  readonly storage: Pick<BrowserStorage, "getItem" | "setItem" | "removeItem">;
 }) {
   const clock = yield* Clock.Clock;
   const connected = yield* Latch.make();

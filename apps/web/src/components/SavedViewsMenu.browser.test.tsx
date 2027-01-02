@@ -1,12 +1,19 @@
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import type * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import { act, render, type Screen } from "../../test/render";
 import type { PullRequestListPreferences } from "./pullRequest/pullRequestListPreferences";
+import { getClientSettings, __setClientSettingsForTests } from "../hooks/useSettings";
 import { PULL_REQUEST_SAVED_VIEWS } from "./pullRequest/pullRequestSavedViews";
 import { SavedViewsMenu, type SavedView } from "./SavedViewsMenu";
 
-const PULL_REQUEST_SAVED_VIEWS_KEY = PULL_REQUEST_SAVED_VIEWS.storageKey;
+const saveViews = (views: ReadonlyArray<SavedView<PullRequestListPreferences>>) =>
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    pullRequestSavedViews: views as unknown as ReadonlyArray<Schema.Json>,
+  });
 
 const { toastAdd } = vi.hoisted(() => ({ toastAdd: vi.fn() }));
 vi.mock("./ui/toast", () => ({ toastManager: { add: toastAdd } }));
@@ -21,6 +28,7 @@ const reviewing = {
 
 function setup() {
   localStorage.clear();
+  saveViews([]);
   const onApply = vi.fn();
   toastAdd.mockClear();
   return {
@@ -68,7 +76,9 @@ async function submit() {
 }
 
 function storedViews(): ReadonlyArray<SavedView<PullRequestListPreferences>> {
-  return JSON.parse(localStorage.getItem(PULL_REQUEST_SAVED_VIEWS_KEY) ?? "[]");
+  return getClientSettings().pullRequestSavedViews as unknown as ReadonlyArray<
+    SavedView<PullRequestListPreferences>
+  >;
 }
 
 describe("SavedViewsMenu", () => {
@@ -95,13 +105,10 @@ describe("SavedViewsMenu", () => {
   it("updates, renames, and deletes a view without affecting another saved view", async () => {
     using fixture = setup();
     const { menu } = fixture;
-    localStorage.setItem(
-      PULL_REQUEST_SAVED_VIEWS_KEY,
-      JSON.stringify([
-        { id: "reviewing", name: "Review queue", preferences: reviewing },
-        { id: "authored", name: "My PRs", preferences: { involvement: "authored", state: "open" } },
-      ]),
-    );
+    saveViews([
+      { id: "reviewing", name: "Review queue", preferences: reviewing },
+      { id: "authored", name: "My PRs", preferences: { involvement: "authored", state: "open" } },
+    ]);
     await using screen = await render(menu());
     await openMenu(screen);
     await choose("Review queue");
@@ -125,10 +132,7 @@ describe("SavedViewsMenu", () => {
     using fixture = setup();
     const { menu } = fixture;
     const name = "مراجعات الفريق المفتوحة (الأسبوع 2)";
-    localStorage.setItem(
-      PULL_REQUEST_SAVED_VIEWS_KEY,
-      JSON.stringify([{ id: "team", name, preferences: reviewing }]),
-    );
+    saveViews([{ id: "team", name, preferences: reviewing }]);
     const tooltipDirection = () =>
       vi.waitFor(() => {
         const label = [...document.querySelectorAll<HTMLElement>("[data-slot='tooltip-popup'] *")]

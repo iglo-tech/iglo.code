@@ -1,3 +1,4 @@
+import { storageKey } from "~/browserStorage";
 import {
   parseScopedThreadKey,
   scopedThreadKey,
@@ -1084,7 +1085,7 @@ function mergeSubagentsKeys(seenKey: string | undefined, nextKey: string): strin
   return [...merged].sort().join(",");
 }
 
-const rightPanelStorage = createTabMergedStorage();
+const rightPanelStorage = createTabMergedStorage(RIGHT_PANEL_STORAGE_KEY);
 
 export const useRightPanelStore = create<RightPanelStoreState>()(
   persist(
@@ -1832,7 +1833,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
       },
     }),
     {
-      name: RIGHT_PANEL_STORAGE_KEY,
+      name: storageKey(RIGHT_PANEL_STORAGE_KEY),
       version: RIGHT_PANEL_STORAGE_VERSION,
       storage: rightPanelStorage,
       partialize: (state) => ({

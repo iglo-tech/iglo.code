@@ -1,3 +1,4 @@
+import { wholeSessionStorage } from "~/browserStorage";
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -33,7 +34,9 @@ import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 
-const unconfirmedForks = makeUnconfirmedSideChatForks(() => window.sessionStorage);
+const unconfirmedForks = makeUnconfirmedSideChatForks(() =>
+  wholeSessionStorage("t3code.side-chat-unconfirmed-fork."),
+);
 
 export type SideChatMessage = Pick<
   StartThreadTurnInput["message"],

@@ -112,7 +112,7 @@ export function SidebarBotRow({
   const gt = useGT();
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useLocalStorage(
-    "iglo-code:sidebar:bot-expanded:" + bot.id,
+    `iglo-code:sidebar:bot-expanded:${bot.id}`,
     true,
     Schema.Boolean,
   );

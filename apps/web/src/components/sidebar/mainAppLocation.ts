@@ -1,3 +1,4 @@
+import { browserSessionStorage } from "~/browserStorage";
 import { useNavigate, useRouter, type AnyRouter } from "@tanstack/react-router";
 
 import { GUEST_PAGE_PATH } from "../../guestPage";
@@ -57,7 +58,7 @@ const DISMISSED_APP_MODAL_ENTRIES_KEY = "t3code:dismissed-app-modal-entries";
 function readDismissedAppModalEntryKeys(): string[] {
   try {
     const keys: unknown = JSON.parse(
-      sessionStorage.getItem(DISMISSED_APP_MODAL_ENTRIES_KEY) ?? "[]",
+      browserSessionStorage().getItem(DISMISSED_APP_MODAL_ENTRIES_KEY) ?? "[]",
     );
     return Array.isArray(keys) ? keys.filter((key) => typeof key === "string") : [];
   } catch {
@@ -68,7 +69,7 @@ function readDismissedAppModalEntryKeys(): string[] {
 function dismissAppModalEntries(keys: readonly string[]) {
   const dismissed = [...readDismissedAppModalEntryKeys(), ...keys].slice(-50);
   try {
-    sessionStorage.setItem(DISMISSED_APP_MODAL_ENTRIES_KEY, JSON.stringify(dismissed));
+    browserSessionStorage().setItem(DISMISSED_APP_MODAL_ENTRIES_KEY, JSON.stringify(dismissed));
   } catch {}
 }
 

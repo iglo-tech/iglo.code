@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import { create } from "zustand";
 import {
   readSearchQueryHistory,
@@ -11,7 +12,7 @@ let lastStoredValue: string | null | undefined;
 
 function readQueries(fallback: ReadonlyArray<string>): ReadonlyArray<string> {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = browserLocalStorage().getItem(STORAGE_KEY);
     if (raw === lastStoredValue) return fallback;
     lastStoredValue = raw;
     const saved: unknown = JSON.parse(raw ?? "null");
@@ -27,7 +28,7 @@ function readQueries(fallback: ReadonlyArray<string>): ReadonlyArray<string> {
 function persistQueries(queries: ReadonlyArray<string>) {
   try {
     const raw = JSON.stringify({ state: { queries }, version: 0 });
-    window.localStorage.setItem(STORAGE_KEY, raw);
+    browserLocalStorage().setItem(STORAGE_KEY, raw);
     lastStoredValue = raw;
   } catch {}
 }
