@@ -100,6 +100,8 @@ export interface BotStandstill {
   readonly failure: OrchestrationV2ProviderFailure | null;
   /** It resumes by itself when the usage limit resets. */
   readonly resumes: boolean;
+  /** Its provider is turned off in settings, so not even a limit reset moves it on. */
+  readonly providerOff: boolean;
   /** The local parent's open task this work is for. */
   readonly task: { readonly parentThreadId: ThreadId; readonly taskId: NodeId } | undefined;
 }

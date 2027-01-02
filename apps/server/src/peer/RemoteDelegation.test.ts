@@ -793,6 +793,7 @@ const boxToolkitLayer = (thread: BoxThread, options?: BoxOptions) => {
               run: runOf("failed"),
               failure: null,
               resumes: false,
+              providerOff: false,
               task: undefined,
             };
           }),

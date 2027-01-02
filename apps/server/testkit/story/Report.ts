@@ -62,6 +62,8 @@ export const describeStep = (step: Step): string => {
       return `${step.threadId} session closed by iglo.code`;
     case "Cards":
       return "bot cards";
+    case "SwitchProvider":
+      return `${step.instanceId} turned ${step.enabled ? "on" : "off"}`;
     case "ClickCard":
       return `${step.threadId}: ${step.click} its card`;
     case "ResumeQueuedRuns":

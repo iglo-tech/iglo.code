@@ -1,6 +1,7 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { BotCardRecord } from "@t3tools/contracts/bots";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2Run,
@@ -78,6 +79,11 @@ export type Step =
       readonly threadId: ThreadId;
       readonly click: "retry" | "dismiss";
       readonly modelSelection?: ModelSelection;
+    }
+  | {
+      readonly _tag: "SwitchProvider";
+      readonly instanceId: ProviderInstanceId;
+      readonly enabled: boolean;
     }
   | { readonly _tag: "ResumeQueuedRuns" }
   | { readonly _tag: "CloseSession"; readonly threadId: ThreadId }
@@ -196,6 +202,13 @@ export const retryCard = (threadId: ThreadId, modelSelection?: ModelSelection): 
   threadId,
   click: "retry",
   ...(modelSelection === undefined ? {} : { modelSelection }),
+});
+
+/** The owner turns a provider on or off in settings. */
+export const switchProvider = (instanceId: string, enabled: boolean): Step => ({
+  _tag: "SwitchProvider",
+  instanceId: ProviderInstanceId.make(instanceId),
+  enabled,
 });
 
 export const dismissCard = (threadId: ThreadId): Step => ({

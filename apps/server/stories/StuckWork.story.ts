@@ -172,7 +172,7 @@ describe("Spec: Stuck Work", () => {
 });
 
 /** What the usage-limit worker sends: first it arms the resume, then it resumes after the reset. */
-const recoverFromLimit = (thread: ThreadId, autoResume: boolean) =>
+const recoverFromLimit = (thread: ThreadId, autoResume: boolean, snooze = false) =>
   Story.when({
     _tag: "CommandBuilder",
     label: autoResume ? "arm resume at reset" : "resume at reset",
@@ -182,7 +182,7 @@ const recoverFromLimit = (thread: ThreadId, autoResume: boolean) =>
         yield* projectionOf(ctx.orchestrator, threadId),
       );
       const now = DateTime.toEpochMillis(yield* DateTime.now);
-      const command = limitRecoveryCommand(shell, autoResume, now);
+      const command = limitRecoveryCommand(shell, autoResume, now, snooze);
       assert.isNotNull(command);
       return command.type === "thread.metadata.update"
         ? { ...command, automaticLimitRecovery: true as const }
@@ -191,13 +191,14 @@ const recoverFromLimit = (thread: ThreadId, autoResume: boolean) =>
   });
 
 describe("Spec: Stuck Work Cards", () => {
-  const ownerStory = Story.make({
+  const ownerOptions = {
     name: "stuck-cards",
     continueThreadsAfterServerUpdate: true,
     ownerCards: true,
     autoResumeLimitedThreads: true,
     providers: { codex: { driver: "codex" }, claude: { driver: "claudeAgent" } },
-  });
+  } as const;
+  const ownerStory = Story.make(ownerOptions);
   const otherModel = { instanceId: ProviderInstanceId.make("claude"), model: "other-model" };
   const bot = { botId: bots.id, brief: "" };
   const botTurn = (thread: ThreadId) => [
@@ -332,6 +333,62 @@ describe("Spec: Stuck Work Cards", () => {
       );
     },
   );
+
+  it.effect("does not promise that limited work continues while its provider is turned off", () => {
+    const parent = Thread.ref("cards-off-parent");
+    const child = Thread.ref("cards-off-child");
+    return ownerStory(
+      botTurn(parent),
+      Story.when(Thread.delegate(parent, "Do it", { as: child })),
+      Story.turnStarts(child),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.emit(
+        Provider.turnFailed(child, {
+          class: "usage_limit",
+          code: "usage_limit",
+          message: "Usage limit reached",
+          resetInMs: 5 * 60 * 60_000,
+        }),
+      ),
+      Story.cards(([card]) => assert.match(card!.title, /^Paused by a usage limit/)),
+      recoverFromLimit(child, true, true),
+      Story.projection(child, ({ thread }) => assert.isNotNull(thread.snoozedUntil)),
+      Story.switchProvider("codex", false),
+      Story.advance("2 minutes"),
+      Story.cards((cards) => {
+        assert.lengthOf(cards, 1);
+        assert.match(cards[0]!.title, /^Work stopped/);
+        assert.match(cards[0]!.body, /turned off in settings/);
+        assert.notMatch(cards[0]!.body, /continues by itself/);
+      }),
+      Story.switchProvider("codex", true),
+      Story.advance("2 minutes"),
+      Story.cards((cards) => {
+        assert.lengthOf(cards, 1);
+        assert.match(cards[0]!.body, /continues by itself/);
+      }),
+    );
+  });
+
+  it.effect("limited work that only sleeps until the reset gets its card then", () => {
+    const thread = Thread.ref("cards-limit-snoozed");
+    return Story.make({ ...ownerOptions, autoResumeLimitedThreads: false })(
+      botTurn(thread),
+      Story.emit(
+        Provider.turnFailed(thread, {
+          class: "usage_limit",
+          code: "usage_limit",
+          message: "Usage limit reached",
+          resetInMs: 60 * 60_000,
+        }),
+      ),
+      recoverFromLimit(thread, false, true),
+      Story.advance("50 minutes"),
+      statuses(),
+      Story.advance("15 minutes"),
+      statuses("open"),
+    );
+  });
 
   it.effect("posts one card for a turn that never starts", () => {
     const thread = Thread.ref("cards-start");

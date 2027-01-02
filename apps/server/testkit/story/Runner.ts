@@ -41,6 +41,7 @@ import * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../../src/orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "../../src/orchestration-v2/ProviderSessionManager.ts";
 import * as ProviderRuntimeRecoveryService from "../../src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
+import * as ServerSettings from "../../src/serverSettings.ts";
 import * as ProviderReplayHarness from "../ProviderReplayHarness.ts";
 import * as Calls from "./Calls.ts";
 import { isRecord } from "./Match.ts";
@@ -520,6 +521,22 @@ const run = Effect.fn("Story.run")(function* (
             actual: String(active),
           });
         }
+        return;
+      }
+      case "SwitchProvider": {
+        const settingsService = Context.get(runtime, ServerSettings.ServerSettingsService);
+        const { providerInstances } = yield* settingsService.getSettings.pipe(Effect.orDie);
+        const instance = providerInstances[step.instanceId];
+        if (instance === undefined)
+          return yield* new StepFailed({ message: `no provider ${step.instanceId}` });
+        yield* settingsService
+          .updateSettings({
+            providerInstances: {
+              ...providerInstances,
+              [step.instanceId]: { ...instance, enabled: step.enabled },
+            },
+          })
+          .pipe(Effect.orDie);
         return;
       }
       case "Cards": {

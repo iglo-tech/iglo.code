@@ -21934,6 +21934,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       },
     );
     const failure = latestRootProviderFailure(run, turnItems);
+    const providerOff = !resolveProjectProviderInstanceEnabled(
+      yield* serverSettings.getSettings.pipe(Effect.orDie),
+      thread.projectId,
+      thread.providerInstanceId,
+    );
     return {
       // The question already waits for its answer; background work and task results wake the thread.
       held:
@@ -21953,7 +21958,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       thread,
       run,
       failure,
-      resumes: failure?.class === "usage_limit" && (yield* childAwaitsLimitResume(thread, run)),
+      resumes:
+        !providerOff &&
+        failure?.class === "usage_limit" &&
+        (yield* childAwaitsLimitResume(thread, run)),
+      providerOff,
       task,
     } satisfies BotIncident;
   });

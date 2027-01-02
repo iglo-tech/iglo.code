@@ -91,8 +91,10 @@ function causeText({ failure, run }: BotStandstill) {
   }
 }
 
-function triedText({ failure, run, resumes }: BotStandstill) {
+function triedText({ failure, run, resumes, providerOff }: BotStandstill) {
   if (resumes) return "Nothing is lost. You can also continue now on another model.";
+  if (providerOff)
+    return "Its provider is turned off in settings, so this work does not continue by itself.";
   if (run.stallRetryOfRunId !== undefined)
     return "iglo.code stopped the silent turn and tried once more on the same model. That did not finish either.";
   return failure?.code === ORCHESTRATION_V2_PROVIDER_STALLED_CODE
@@ -114,7 +116,7 @@ function stuckWorkCard(
   standstill: BotStandstill,
   done: { readonly commands: number; readonly files: number },
 ) {
-  const { thread, run, failure, resumes } = standstill;
+  const { thread, run, failure, resumes, providerOff } = standstill;
   const subject = cardSubject(thread.title);
   const since = run.completedAt ?? run.requestedAt;
   const resetAt = failure?.resetAt == null ? undefined : DateTime.make(failure.resetAt);
@@ -148,7 +150,7 @@ function stuckWorkCard(
         : setup
           ? ["Retry prepares the folder again and then starts the work."]
           : [
-              "Retry continues on the same model. You can also pick another model. Either way, the agent first checks what already took effect.",
+              `${providerOff ? "Pick another model, or turn the provider on and press Retry." : "Retry continues on the same model. You can also pick another model."} Either way, the agent first checks what already took effect.`,
             ]),
     ].join("\n\n"),
     selectionMode: "none" as const,
@@ -275,22 +277,28 @@ const make = Effect.fn("StuckWork.make")(function* () {
     if (task === undefined) return Effect.void;
     const key = standstillNoticeKey(task.taskId, run.id);
     const label = reportLabel(thread.title);
-    return threads.dispatch({
-      type: "message.dispatch",
-      commandId: CommandId.make(`server:${key}`),
-      messageId: MessageId.make(`message:${key}`),
-      threadId: task.parentThreadId,
-      text: waitsForOwnerNotice(task.taskId),
-      notification: {
-        source: { kind: "delegated_task", taskIds: [task.taskId], childThreadId: thread.id },
-        outcome: "updated",
-        summary: `Delegated task${label === undefined ? "" : ` "${label}"`} waits for the owner`,
-      },
-      attachments: [],
-      dispatchMode: { type: "queue_after_active" },
-      createdBy: "agent",
-      creationSource: "server",
-    });
+    return threads
+      .dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`server:${key}`),
+        messageId: MessageId.make(`message:${key}`),
+        threadId: task.parentThreadId,
+        text: waitsForOwnerNotice(task.taskId),
+        notification: {
+          source: { kind: "delegated_task", taskIds: [task.taskId], childThreadId: thread.id },
+          outcome: "updated",
+          summary: `Delegated task${label === undefined ? "" : ` "${label}"`} waits for the owner`,
+        },
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      })
+      .pipe(
+        Effect.asVoid,
+        // A parent whose provider is off takes no message. The next check tries again.
+        Effect.catchTags({ ThreadManagementProviderInstanceDisabledError: () => Effect.void }),
+      );
   };
 
   /** When to look again, or nothing until the thread changes. */
@@ -335,8 +343,13 @@ const make = Effect.fn("StuckWork.make")(function* () {
     // A card already posted stays while the thread is snoozed or held: only its owner, or newer
     // work, ends it.
     if (incident.held) return undefined;
+    // A snooze that only covers the wait for an automatic resume does not mean "later".
+    const recovery = thread.limitRecovery?.runId === run.id ? thread.limitRecovery : undefined;
+    const snoozedToResume = recovery?.autoResume === true && recovery.snooze === true;
     const snoozedUntil =
-      resumes || thread.snoozedUntil == null ? 0 : DateTime.toEpochMillis(thread.snoozedUntil);
+      resumes || snoozedToResume || thread.snoozedUntil == null
+        ? 0
+        : DateTime.toEpochMillis(thread.snoozedUntil);
     if (snoozedUntil > now) return snoozedUntil;
     const settledAt =
       DateTime.toEpochMillis(run.completedAt ?? run.requestedAt) + (resumes ? 0 : SETTLE_MS);
