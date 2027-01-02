@@ -27,7 +27,9 @@ Send `/compact` or set **Auto-compact after** on the instance.
 - **When you return** shows a **Compact** chip beside Send. Switch it to **Keep** to send the full history.
 - **Never** disables idle and scheduled compaction.
 
-After a scheduled task, iglo.code compacts right away if the next run in that conversation comes after the cache expires. Other providers that report cache expiry follow the same setting.
+After a scheduled task, iglo.code compacts right away if the next run in that conversation comes after the cache expires.
+
+Other providers follow **Before the cache expires**, **Never** and the scheduled-task rule when iglo.code knows their cache lasts at least 30 minutes: Codex signed in with ChatGPT (about an hour) or an OpenAI API key (30 minutes), and DeepSeek through OpenCode Go (about an hour).
 
 **Compact long threads** in the same section compacts any idle thread, on any provider, once its context reaches a share of the model's window (78% by default). A provider that can't compact continues in a fresh session with a summary, shown as **Context rotation** and **Recovered context**. Providers that don't report their context window are skipped.
 

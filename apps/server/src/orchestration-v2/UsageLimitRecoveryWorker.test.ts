@@ -4522,195 +4522,278 @@ it.effect.each([
   { scenario: "no-native-compaction", compactedBy: "auxiliary" },
   { scenario: "limited-while-compacting", compactedBy: "native-then-auxiliary" },
   { scenario: "no-auxiliary-model", compactedBy: "native" },
-] as const)(
-  "compacts a $scenario thread with the $compactedBy model",
-  ({ scenario, compactedBy }) =>
-    Effect.gen(function* () {
-      const threadId = ThreadId.make(`thread:compact:${scenario}`);
-      const driver = ProviderDriverKind.make("claudeAgent");
-      const instanceId = ProviderInstanceId.make("claudeAgent");
-      const modelSelection = { instanceId, model: "claude-opus-5-6" };
-      const auxiliary = {
-        instanceId: ProviderInstanceId.make("checkpoint-model"),
-        model: "test-writer",
-      };
-      const cwd = yield* checkpointWorkspace("warm-cache-compaction");
-      const turns: McpToolkitSupport.ScriptedStartedTurn[] = [];
-      const adapter = McpToolkitSupport.makeScriptedProviderAdapter({
-        instanceId,
-        driver,
-        model: modelSelection.model,
-        cwd,
-        turns,
-        capabilities: ClaudeProviderCapabilities,
-      });
-      let nativeCompactions = 0;
-      let auxiliaryCalls = 0;
-      let sweep: Effect.Effect<void> = Effect.void;
-      const scheduler = Layer.succeed(Scheduler.Scheduler, {
-        register: <E, R>(_name: string, work: Effect.Effect<void, E, R>) =>
-          Effect.gen(function* () {
-            const context = yield* Effect.context<R>();
-            sweep = work.pipe(Effect.provideContext(context), Effect.orDie);
-          }),
-      });
-      const runtime = ProviderReplayHarness.layerWithRegistry(
-        { name: "warm-cache-compaction" },
-        ProviderAdapterRegistry.layerSingle({
-          ...adapter,
-          openSession: (input) =>
-            adapter.openSession(input).pipe(
-              Effect.map((session) => ({
-                ...session,
-                ...(scenario === "no-native-compaction"
-                  ? {}
-                  : {
-                      compactThread: (turn: Parameters<typeof session.startTurn>[0]) =>
-                        Effect.suspend(() => {
-                          nativeCompactions++;
-                          return session.startTurn(turn);
-                        }),
-                    }),
-              })),
-            ),
+  // Codex reports no expiry, so its sign-in decides how long the cache is taken to last.
+  { scenario: "codex-recent", compactedBy: "native", codex: "chatgpt", idleMinutes: 59 },
+  { scenario: "codex-old", compactedBy: "auxiliary", codex: "chatgpt", idleMinutes: 61 },
+  { scenario: "codex-api-key", compactedBy: "auxiliary", codex: "apiKey", idleMinutes: 31 },
+  // An unknown sign-in gets the five-minute default.
+  { scenario: "default-recent", compactedBy: "native", codex: "gcp", idleMinutes: 4 },
+  { scenario: "default-old", compactedBy: "auxiliary", codex: "gcp", idleMinutes: 6 },
+  { scenario: "codex-model-changed", compactedBy: "auxiliary", codex: "chatgpt", idleMinutes: 1 },
+  { scenario: "codex-compacted", compactedBy: "auxiliary", codex: "chatgpt", idleMinutes: 1 },
+  {
+    scenario: "codex-reported-longer",
+    compactedBy: "native",
+    codex: "chatgpt",
+    idleMinutes: 90,
+    reportedMinutes: 120,
+  },
+  {
+    scenario: "codex-reported-shorter",
+    compactedBy: "auxiliary",
+    codex: "chatgpt",
+    idleMinutes: 20,
+    reportedMinutes: 10,
+  },
+] as const)("compacts a $scenario thread with the $compactedBy model", (test) =>
+  Effect.gen(function* () {
+    const { scenario, compactedBy } = test;
+    const codexAuth = "codex" in test ? test.codex : undefined;
+    const reportedMinutes =
+      "reportedMinutes" in test
+        ? test.reportedMinutes
+        : codexAuth || scenario === "unknown-expiry"
+          ? undefined
+          : 60;
+    const threadId = ThreadId.make(`thread:compact:${scenario}`);
+    const driver = ProviderDriverKind.make(codexAuth ? "codex" : "claudeAgent");
+    const instanceId = ProviderInstanceId.make(driver);
+    const modelSelection = { instanceId, model: codexAuth ? "gpt-6.3-astra" : "claude-opus-5-6" };
+    const provider: ServerProvider = {
+      instanceId,
+      driver,
+      enabled: true,
+      installed: true,
+      version: "1",
+      status: "ready",
+      auth: { status: "authenticated", type: codexAuth },
+      checkedAt: "2027-01-01T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    };
+    const layerProviders = Layer.effect(
+      ProviderRegistry.ProviderRegistry,
+      Effect.map(ProviderRegistry.ProviderRegistry, (empty) =>
+        ProviderRegistry.ProviderRegistry.of({
+          ...empty,
+          getProviders: Effect.succeed(codexAuth ? [provider] : []),
         }),
-        {
-          runEffectWorker: false,
-          settings: {
-            threadCompactionModelSelection: scenario === "no-auxiliary-model" ? null : auxiliary,
-            textGenerators: {
-              [auxiliary.instanceId]: {
-                kind: "openaiCompatible" as const,
-                baseUrl: "https://example.test/v1",
-                apiKey: "",
-                enabled: true,
-              },
+      ),
+    ).pipe(Layer.provide(ProviderRegistry.layerEmpty));
+    const auxiliary = {
+      instanceId: ProviderInstanceId.make("checkpoint-model"),
+      model: "test-writer",
+    };
+    const cwd = yield* checkpointWorkspace("warm-cache-compaction");
+    const turns: McpToolkitSupport.ScriptedStartedTurn[] = [];
+    const adapter = McpToolkitSupport.makeScriptedProviderAdapter({
+      instanceId,
+      driver,
+      model: modelSelection.model,
+      cwd,
+      turns,
+      capabilities: ClaudeProviderCapabilities,
+    });
+    let nativeCompactions = 0;
+    let auxiliaryCalls = 0;
+    let sweep: Effect.Effect<void> = Effect.void;
+    const scheduler = Layer.succeed(Scheduler.Scheduler, {
+      register: <E, R>(_name: string, work: Effect.Effect<void, E, R>) =>
+        Effect.gen(function* () {
+          const context = yield* Effect.context<R>();
+          sweep = work.pipe(Effect.provideContext(context), Effect.orDie);
+        }),
+    });
+    const runtime = ProviderReplayHarness.layerWithRegistry(
+      { name: "warm-cache-compaction" },
+      ProviderAdapterRegistry.layerSingle({
+        ...adapter,
+        openSession: (input) =>
+          adapter.openSession(input).pipe(
+            Effect.map((session) => ({
+              ...session,
+              ...(scenario === "no-native-compaction"
+                ? {}
+                : {
+                    compactThread: (turn: Parameters<typeof session.startTurn>[0]) =>
+                      Effect.suspend(() => {
+                        nativeCompactions++;
+                        return session.startTurn(turn);
+                      }),
+                  }),
+            })),
+          ),
+      }),
+      {
+        runEffectWorker: false,
+        settings: {
+          threadCompactionModelSelection: scenario === "no-auxiliary-model" ? null : auxiliary,
+          textGenerators: {
+            [auxiliary.instanceId]: {
+              kind: "openaiCompatible" as const,
+              baseUrl: "https://example.test/v1",
+              apiKey: "",
+              enabled: true,
             },
           },
-          textGeneration: {
-            generateThreadCheckpoint: ({ modelSelection: selected, prompt }) =>
-              Effect.sync(() => {
-                auxiliaryCalls++;
-                assert.deepEqual(selected, auxiliary);
-                const source = prompt.match(/"id":"(c\d+s\d+)"/)?.[1];
-                assert.isDefined(source);
-                return {
-                  entries: [
-                    { section: "goal" as const, text: "Fix the parser.", sources: [source!] },
-                  ],
-                };
-              }),
-          },
         },
-      );
-      yield* Effect.gen(function* () {
-        const orchestrator = yield* Orchestrator.OrchestratorV2;
-        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-        yield* Layer.build(UsageLimitRecoveryWorker.layer.pipe(Layer.provide(scheduler)));
-        const now = yield* DateTime.now;
-        const after = (minutes: number) => DateTime.formatIso(DateTime.add(now, { minutes }));
-        const limit = {
-          class: "usage_limit" as const,
-          message: "Window exhausted",
-          code: null,
-          retryable: null,
-          resetAt: after(180),
-        };
-        const waitFor = (
-          sequence: number,
-          accept: (event: OrchestrationV2DomainEvent) => boolean,
-        ) =>
-          Stream.runHead(orchestrator.streamDomainEventsFrom(sequence).pipe(Stream.filter(accept)));
-        const endTurn = Effect.fnUntraced(function* (sequence: number, failed: boolean) {
-          const { turn, events } = turns.at(-1)!;
-          const started = yield* waitFor(
-            sequence,
-            (event) => event.type === "provider-turn.updated" && event.runId === turn.runId,
-          );
-          assert(started._tag === "Some" && started.value.type === "provider-turn.updated");
-          const providerTurn = started.value.payload;
-          if (turns.length === 1)
-            yield* Queue.offer(events, {
-              type: "provider_turn.updated",
-              driver,
-              threadId,
-              providerTurn: {
-                ...providerTurn,
-                model: modelSelection.model,
-                tokenUsage: {
-                  usedTokens: 210_000,
-                  maxTokens: 1_000_000,
-                  updatedAt: DateTime.formatIso(now),
-                  ...(scenario === "unknown-expiry"
-                    ? {}
-                    : { promptCacheExpiresAt: after(60), promptCacheModel: modelSelection.model }),
-                },
-              },
-            });
-          const terminal = {
-            type: "turn.terminal" as const,
+        textGeneration: {
+          generateThreadCheckpoint: ({ modelSelection: selected, prompt }) =>
+            Effect.sync(() => {
+              auxiliaryCalls++;
+              assert.deepEqual(selected, auxiliary);
+              const source = prompt.match(/"id":"(c\d+s\d+)"/)?.[1];
+              assert.isDefined(source);
+              return {
+                entries: [
+                  { section: "goal" as const, text: "Fix the parser.", sources: [source!] },
+                ],
+              };
+            }),
+        },
+      },
+    );
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+      yield* Layer.build(UsageLimitRecoveryWorker.layer.pipe(Layer.provide(scheduler)));
+      const now = yield* DateTime.now;
+      const after = (minutes: number) => DateTime.formatIso(DateTime.add(now, { minutes }));
+      const limit = {
+        class: "usage_limit" as const,
+        message: "Window exhausted",
+        code: null,
+        retryable: null,
+        resetAt: after(180),
+      };
+      const waitFor = (sequence: number, accept: (event: OrchestrationV2DomainEvent) => boolean) =>
+        Stream.runHead(orchestrator.streamDomainEventsFrom(sequence).pipe(Stream.filter(accept)));
+      const endTurn = Effect.fnUntraced(function* (sequence: number, failed: boolean) {
+        const { turn, events } = turns.at(-1)!;
+        const started = yield* waitFor(
+          sequence,
+          (event) => event.type === "provider-turn.updated" && event.runId === turn.runId,
+        );
+        assert(started._tag === "Some" && started.value.type === "provider-turn.updated");
+        const providerTurn = started.value.payload;
+        if (turns.length === 1)
+          yield* Queue.offer(events, {
+            type: "provider_turn.updated",
             driver,
-            providerThreadId: providerTurn.providerThreadId,
-            providerTurnId: providerTurn.id,
-            runOrdinal: turn.runOrdinal,
-            threadDisposition: "reusable" as const,
-          };
-          yield* Queue.offer(
-            events,
-            failed
-              ? { ...terminal, status: "failed", failureItemOrdinal: 1, failure: limit }
-              : { ...terminal, status: "completed", failure: null },
-          );
-          yield* waitFor(
-            sequence,
-            (event) =>
-              event.type === "run.updated" &&
-              event.runId === turn.runId &&
-              event.payload.status === (failed ? "failed" : "completed"),
-          );
-          yield* worker.drain();
-        });
-        yield* orchestrator.dispatch({
-          type: "thread.create",
-          commandId: CommandId.make("compact-create"),
-          threadId,
-          projectId: ProjectId.make("project:compact"),
-          title: "Parser",
-          modelSelection,
-          runtimeMode: "full-access",
-          interactionMode: "default",
-          branch: null,
-          worktreePath: cwd,
-          createdBy: "user",
-          creationSource: "web",
-        });
-        const send = (text: string, idle = false) =>
-          orchestrator.dispatch({
-            type: "message.dispatch",
-            commandId: CommandId.make(`send:${text}`),
             threadId,
-            messageId: MessageId.make(`send:${text}`),
-            text,
-            attachments: [],
-            dispatchMode: { type: "start_immediately" },
-            ...(idle
-              ? {
-                  createdBy: "agent",
-                  creationSource: "server",
-                  idleCompaction: "beforeCacheExpires",
-                }
-              : { createdBy: "user", creationSource: "web" }),
+            providerTurn: {
+              ...providerTurn,
+              model: modelSelection.model,
+              tokenUsage: {
+                usedTokens: 210_000,
+                maxTokens: 1_000_000,
+                updatedAt: DateTime.formatIso(now),
+                ...(reportedMinutes === undefined
+                  ? {}
+                  : {
+                      promptCacheExpiresAt: after(reportedMinutes),
+                      promptCacheModel: modelSelection.model,
+                    }),
+              },
+            },
           });
-        const first = yield* send("Fix the parser.");
+        const terminal = {
+          type: "turn.terminal" as const,
+          driver,
+          providerThreadId: providerTurn.providerThreadId,
+          providerTurnId: providerTurn.id,
+          runOrdinal: turn.runOrdinal,
+          threadDisposition: "reusable" as const,
+        };
+        yield* Queue.offer(
+          events,
+          failed
+            ? { ...terminal, status: "failed", failureItemOrdinal: 1, failure: limit }
+            : { ...terminal, status: "completed", failure: null },
+        );
+        yield* waitFor(
+          sequence,
+          (event) =>
+            event.type === "run.updated" &&
+            event.runId === turn.runId &&
+            event.payload.status === (failed ? "failed" : "completed"),
+        );
         yield* worker.drain();
-        const source = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
-        const sink = yield* EventSink.EventSinkV2;
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("compact-create"),
+        threadId,
+        projectId: ProjectId.make("project:compact"),
+        title: "Parser",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: cwd,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const send = (text: string, idle = false) =>
+        orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`send:${text}`),
+          threadId,
+          messageId: MessageId.make(`send:${text}`),
+          text,
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          ...(scenario === "codex-model-changed" && text === "/compact"
+            ? { modelSelection: { instanceId, model: "gpt-6-luna" } }
+            : {}),
+          ...(idle
+            ? {
+                createdBy: "agent",
+                creationSource: "server",
+                idleCompaction: "beforeCacheExpires",
+              }
+            : { createdBy: "user", creationSource: "web" }),
+        });
+      const first = yield* send("Fix the parser.");
+      yield* worker.drain();
+      const source = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+      const sink = yield* EventSink.EventSinkV2;
+      yield* sink.write({
+        events: ["Parser log.\n".repeat(4_000), "The parser tests pass."].map((text, index) =>
+          turnItemUpdatedEvent(
+            `compact-history-${index}`,
+            {
+              id: TurnItemId.make(`item:compact-history-${index}`),
+              threadId,
+              runId: source.id,
+              nodeId: source.rootNodeId,
+              providerThreadId: source.providerThreadId,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              startedAt: now,
+              updatedAt: now,
+              completedAt: now,
+              title: null,
+              type: "assistant_message",
+              status: "completed",
+              ordinal: 4 + index,
+              messageId: MessageId.make(`compact-history-${index}`),
+              text,
+              streaming: false,
+            },
+            now,
+          ),
+        ),
+      });
+      if (scenario === "codex-compacted")
         yield* sink.write({
-          events: ["Parser log.\n".repeat(4_000), "The parser tests pass."].map((text, index) =>
+          events: [
             turnItemUpdatedEvent(
-              `compact-history-${index}`,
+              "compact-earlier",
               {
-                id: TurnItemId.make(`item:compact-history-${index}`),
+                id: TurnItemId.make("item:compact-earlier"),
                 threadId,
                 runId: source.id,
                 nodeId: source.rootNodeId,
@@ -4722,61 +4805,60 @@ it.effect.each([
                 updatedAt: now,
                 completedAt: now,
                 title: null,
-                type: "assistant_message",
+                type: "compaction",
+                driver,
                 status: "completed",
-                ordinal: 4 + index,
-                messageId: MessageId.make(`compact-history-${index}`),
-                text,
-                streaming: false,
+                ordinal: 6,
               },
               now,
             ),
-          ),
+          ],
         });
-        yield* endTurn(first.sequence, false);
+      yield* endTurn(first.sequence, false);
 
-        if (scenario === "expired") yield* TestClock.adjust("61 minutes");
-        if (scenario === "main-model-limited") {
-          const launches = yield* DelegateLaunches.DelegateLaunches;
-          yield* launches.observe(instanceId, {
-            id: TurnItemId.make("limit-seen-by-another-thread"),
-            providerThreadId: ProviderThreadId.make("provider-thread:other"),
-            startedAt: now,
-            updatedAt: now,
-            status: "failed",
-            failure: limit,
-          });
-        }
-        const compact = yield* send(
-          "/compact",
-          scenario === "warm-idle" || scenario === "expires-before-start",
-        );
-        if (scenario === "expires-before-start") yield* TestClock.adjust("61 minutes");
+      if ("idleMinutes" in test) yield* TestClock.adjust(`${test.idleMinutes} minutes`);
+      if (scenario === "expired") yield* TestClock.adjust("61 minutes");
+      if (scenario === "main-model-limited") {
+        const launches = yield* DelegateLaunches.DelegateLaunches;
+        yield* launches.observe(instanceId, {
+          id: TurnItemId.make("limit-seen-by-another-thread"),
+          providerThreadId: ProviderThreadId.make("provider-thread:other"),
+          startedAt: now,
+          updatedAt: now,
+          status: "failed",
+          failure: limit,
+        });
+      }
+      const compact = yield* send(
+        "/compact",
+        scenario === "warm-idle" || scenario === "expires-before-start",
+      );
+      if (scenario === "expires-before-start") yield* TestClock.adjust("61 minutes");
+      yield* worker.drain();
+      if (nativeCompactions > 0)
+        yield* endTurn(compact.sequence, scenario === "limited-while-compacting");
+      if (scenario === "limited-while-compacting") {
+        assert.equal(auxiliaryCalls, 0);
+        yield* sweep;
         yield* worker.drain();
-        if (nativeCompactions > 0)
-          yield* endTurn(compact.sequence, scenario === "limited-while-compacting");
-        if (scenario === "limited-while-compacting") {
-          assert.equal(auxiliaryCalls, 0);
-          yield* sweep;
-          yield* worker.drain();
-          yield* sweep;
-          yield* worker.drain();
-        }
+        yield* sweep;
+        yield* worker.drain();
+      }
 
-        assert.equal(nativeCompactions, compactedBy === "auxiliary" ? 0 : 1);
-        assert.equal(auxiliaryCalls, compactedBy === "native" ? 0 : 1);
-        const { runs, contextHandoffs, thread } = yield* orchestrator.getThreadProjection(threadId);
-        assert.deepEqual(
-          runs.map(({ status }) => status),
-          compactedBy === "native-then-auxiliary"
-            ? ["completed", "failed", "completed"]
-            : ["completed", "completed"],
-        );
-        assert.equal(
-          contextHandoffs.some(({ history }) => history?.checkpoint !== undefined),
-          compactedBy !== "native",
-        );
-        assert.isNotOk(thread.limitRecovery);
-      }).pipe(Effect.provide(runtime));
-    }),
+      assert.equal(nativeCompactions, compactedBy === "auxiliary" ? 0 : 1);
+      assert.equal(auxiliaryCalls, compactedBy === "native" ? 0 : 1);
+      const { runs, contextHandoffs, thread } = yield* orchestrator.getThreadProjection(threadId);
+      assert.deepEqual(
+        runs.map(({ status }) => status),
+        compactedBy === "native-then-auxiliary"
+          ? ["completed", "failed", "completed"]
+          : ["completed", "completed"],
+      );
+      assert.equal(
+        contextHandoffs.some(({ history }) => history?.checkpoint !== undefined),
+        compactedBy !== "native",
+      );
+      assert.isNotOk(thread.limitRecovery);
+    }).pipe(Effect.provide(runtime.pipe(Layer.provide(layerProviders))));
+  }),
 );

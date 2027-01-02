@@ -72,10 +72,10 @@ interface CheckpointRequest {
 }
 
 export const ThreadCheckpoints = Context.Reference<{
-  /** Undefined leaves `/compact` to the thread's provider, as when its prompt cache is warm. */
+  /** Undefined leaves `/compact` to the thread's provider, as when `compactNatively` holds. */
   readonly prepareManual: (
     run: OrchestrationV2Run,
-    canCompactNatively: Effect.Effect<boolean>,
+    compactNatively: Effect.Effect<boolean>,
   ) => Effect.Effect<Checkpoint | undefined>;
   readonly rebuildLegacy: (
     handoff: OrchestrationV2ContextHandoff,
@@ -780,10 +780,9 @@ export const layer = Layer.effect(
     });
 
     const prepareManual = Effect.fn("ThreadCheckpoints.prepareManual")(
-      function* (run: OrchestrationV2Run, canCompactNatively: Effect.Effect<boolean>) {
+      function* (run: OrchestrationV2Run, compactNatively: Effect.Effect<boolean>) {
         if (run.freshContext || run.status !== "starting") return;
-        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-        if ((yield* cacheWarmAt(run.threadId, run.id, nowMs)) && (yield* canCompactNatively)) {
+        if (yield* compactNatively) {
           yield* Effect.logInfo("Thread checkpoint skipped", {
             threadId: run.threadId,
             runId: run.id,

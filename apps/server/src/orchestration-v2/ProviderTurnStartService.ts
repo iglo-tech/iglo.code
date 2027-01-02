@@ -73,6 +73,7 @@ import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 import { providerThreadCompacts } from "./ForkCompactionSupport.ts";
+import { isPromptCacheLikelyWarm } from "./promptCacheEstimate.ts";
 import { isLimitCompaction } from "./usageLimitRecovery.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -5496,8 +5497,15 @@ export const layer: Layer.Layer<
         ),
     );
 
-    const canCompactNatively = Effect.fn("ProviderTurnStartService.canCompactNatively")(
+    const compactsWarmNatively = Effect.fn("ProviderTurnStartService.compactsWarmNatively")(
       function* (run: OrchestrationV2Run) {
+        const warm = yield* isPromptCacheLikelyWarm({
+          projections: projectionStore,
+          providers: providerRegistry,
+          threadId: run.threadId,
+          runId: run.id,
+        });
+        if (!warm) return false;
         const { providerThreads } = yield* projectionStore.getThreadRecords(
           run.threadId,
           ["providerThreads"],
@@ -5646,7 +5654,7 @@ export const layer: Layer.Layer<
                     compaction.run,
                     isLimitCompaction(compaction.message)
                       ? Effect.succeed(false)
-                      : canCompactNatively(compaction.run),
+                      : compactsWarmNatively(compaction.run),
                   ),
             ),
           );
