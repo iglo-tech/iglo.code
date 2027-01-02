@@ -49,6 +49,7 @@ describe("Spec: Provider Sessions", () => {
     return story(
       Story.runningTurn(t1, "first"),
       Story.runningTurn(t2, "sibling"),
+      Story.emit(Provider.commandItem(t2, { id: "build", command: "make" })),
       Story.emit(Provider.nativeChild(t1, { child, status: "running" })),
       Story.emit(
         Provider.turnItem(t1, {
@@ -73,17 +74,10 @@ describe("Spec: Provider Sessions", () => {
       ),
       Story.advance("1 minute"),
       // Activity on another thread does not reset t1's stall window.
-      Story.emit(
-        Provider.turnItem(t2, {
-          id: "compaction-other",
-          type: "compaction",
-          driver: ProviderDriverKind.make("codex"),
-          status: "running",
-        }),
-      ),
+      Story.emit(Provider.commandItem(t2, { id: "test", command: "make test" })),
       Story.advance("15 minutes"),
       // Crossing 15m + 60s triggers the watchdog interrupt and fails the stalled turn.
-      Story.advance("1 minute"),
+      Story.advance("10 seconds"),
       Story.call(Provider.interruptTurn, { threadId: t1 }),
       Story.succeed(Provider.interruptTurn),
       Story.emit(

@@ -1,4 +1,6 @@
 import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { BotCardRecord } from "@t3tools/contracts/bots";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2Run,
@@ -69,6 +71,13 @@ export type Step =
       readonly _tag: "BrowserFocus";
       readonly threadId: ThreadId;
       readonly expected: boolean;
+    }
+  | { readonly _tag: "Cards"; readonly check: (cards: ReadonlyArray<BotCardRecord>) => void }
+  | {
+      readonly _tag: "ClickCard";
+      readonly threadId: ThreadId;
+      readonly click: "retry" | "dismiss";
+      readonly modelSelection?: ModelSelection;
     }
   | { readonly _tag: "ResumeQueuedRuns" }
   | { readonly _tag: "CloseSession"; readonly threadId: ThreadId }
@@ -173,6 +182,26 @@ export const browserFocus = (threadId: ThreadId, expected: boolean): Step => ({
   _tag: "BrowserFocus",
   threadId,
   expected,
+});
+
+/** Every card on the bot's dashboard, closed ones included. Needs `ownerCards`. */
+export const cards = (check: (cards: ReadonlyArray<BotCardRecord>) => void): Step => ({
+  _tag: "Cards",
+  check,
+});
+
+/** The owner presses Retry on the thread's latest stuck-work card, or picks another model there. */
+export const retryCard = (threadId: ThreadId, modelSelection?: ModelSelection): Step => ({
+  _tag: "ClickCard",
+  threadId,
+  click: "retry",
+  ...(modelSelection === undefined ? {} : { modelSelection }),
+});
+
+export const dismissCard = (threadId: ThreadId): Step => ({
+  _tag: "ClickCard",
+  threadId,
+  click: "dismiss",
 });
 
 export const resumeQueuedRuns = (): Step => ({ _tag: "ResumeQueuedRuns" });

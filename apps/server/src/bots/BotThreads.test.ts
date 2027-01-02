@@ -201,7 +201,7 @@ it.effect(
         },
         () => Effect.die("unexpected generation"),
       );
-      const delivery = yield* BotAnswerDelivery.make(send);
+      const delivery = yield* BotAnswerDelivery.make(send, () => Effect.void);
       const first = yield* intake({ botId: bot.id, text: "", attachments: yield* stage() });
       assert.equal(first.title, "Image message");
       yield* intake({
@@ -374,7 +374,7 @@ it.live(
           forceNewThread: true,
           attachments: yield* stage(),
         });
-        const delivery = yield* BotAnswerDelivery.make(send);
+        const delivery = yield* BotAnswerDelivery.make(send, () => Effect.void);
         const { card } = yield* client.post({ ...post, environmentId, kind: "done", items: [] });
         const entry = {
           cardId: card.id,

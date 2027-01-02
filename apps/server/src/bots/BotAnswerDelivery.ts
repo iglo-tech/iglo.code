@@ -61,7 +61,10 @@ function attachmentFallbackText(attachments: readonly B.BotAttachment[]) {
   return `[${count} attachments]`;
 }
 
-export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThreads["send"]) {
+export const make = Effect.fn("BotAnswerDelivery.make")(function* (
+  send: BotThreads["send"],
+  resume: BotThreads["resume"],
+) {
   const client = yield* WorkerdBotsClient;
   const answerBatch = Effect.fn("BotAnswerDelivery.answerBatch")(function* ({
     entries,
@@ -72,9 +75,17 @@ export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThre
     const byId = new Map(cards?.map((card) => [card.id, card]));
     type Pending = { entry: typeof B.AnswerInput.Type; index: number; message: string | null };
     const groups = new Map<string, { target: B.BotTarget; pending: Pending[] }>();
+    const resumes: Array<{ card: B.BotCardRecord; run: B.BotRunResume; index: number }> = [];
     for (const [index, entry] of entries.entries()) {
       const card = byId.get(entry.cardId);
       if (!card) return yield* new B.BotsError({ message: "Unknown card", status: 404 });
+      if (entry.resume) {
+        const runId = B.stuckCardRunId(card);
+        if (runId === undefined)
+          return yield* new B.BotsError({ message: "Invalid answer", status: 400 });
+        resumes.push({ card, run: { ...entry.resume, runId }, index });
+        continue;
+      }
       if (card.status !== "open" && card.status !== "later")
         return yield* new B.BotsError({ message: "Card is closed", status: 409 });
       if (!validAnswer(card, entry.answer))
@@ -99,7 +110,32 @@ export const make = Effect.fn("BotAnswerDelivery.make")(function* (send: BotThre
     }
     const results: Array<typeof B.AnswerResult.Type> = [];
     let error: B.BotsError | B.BotsUnavailableError | undefined;
-    let version = 0;
+    let version = fleetVersion;
+    for (const { card, run, index } of resumes) {
+      // The card closed because its work went on, so there is nothing left to continue.
+      if (card.status !== "open" && card.status !== "later") {
+        results[index] = { version, card, deliveredTo: null };
+        continue;
+      }
+      const { environmentId, threadId } = card;
+      const target = { environmentId, threadId };
+      const answered = yield* Effect.result(
+        resume(target, run).pipe(
+          Effect.andThen(client.answer({ cardId: card.id, answer: { action: "submit" } })),
+          // The work going on closes its card too, and may have done so first.
+          Effect.catchIf(
+            (cause) => cause._tag === "BotsError" && cause.status === 409,
+            () => client.getCard(card.id).pipe(Effect.map((closed) => ({ version, card: closed }))),
+          ),
+        ),
+      );
+      if (Result.isFailure(answered)) {
+        error ??= answered.failure;
+        continue;
+      }
+      version = answered.success.version;
+      results[index] = { ...answered.success, deliveredTo: target };
+    }
     for (const { target, pending } of groups.values()) {
       const text = pending
         .map((item) => item.message)

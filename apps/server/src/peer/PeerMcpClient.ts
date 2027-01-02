@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BotRunResume } from "@t3tools/contracts/bots";
 import type { BotReplyTo } from "@t3tools/contracts/composerContext";
 import type { OrchestrationV2LinkedSender } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
@@ -50,6 +51,8 @@ export class PeerMcpClient extends Context.Service<
       readonly questionCursor?: string | undefined;
       readonly botReplyTo?: BotReplyTo;
       readonly botTask?: true;
+      readonly botId?: string | undefined;
+      readonly botResume?: BotRunResume;
       readonly captainClaimId?: string | undefined;
       /** The thread here the call is made for, sent as `T3-Sender-Thread`. */
       readonly sender?: OrchestrationV2LinkedSender;
@@ -431,12 +434,16 @@ const make = Effect.gen(function* () {
           params: {
             name: input.tool,
             arguments: input.arguments,
-            ...((input.botReplyTo || input.botTask) && {
+            ...((input.botReplyTo || input.botTask || input.botResume) && {
               _meta: {
                 ...(input.botReplyTo && {
                   [McpInvocationContext.BOT_REPLY_TO_META]: input.botReplyTo,
                 }),
                 ...(input.botTask && { [McpInvocationContext.BOT_TASK_META]: true }),
+                ...(input.botId && { [McpInvocationContext.BOT_ID_META]: input.botId }),
+                ...(input.botResume && {
+                  [McpInvocationContext.BOT_RESUME_META]: input.botResume,
+                }),
               },
             }),
           },

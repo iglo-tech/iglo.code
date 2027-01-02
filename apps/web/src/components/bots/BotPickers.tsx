@@ -75,6 +75,8 @@ type ModelProps = {
   role: "worker" | "router";
   value: ModelSelection | null;
   onChange: (model: ModelSelection) => void;
+  /** Names the picker while nothing is chosen, where that does not mean an automatic choice. */
+  emptyLabel?: string;
 };
 export function BotModelPicker(props: ModelProps) {
   const primary = usePrimaryEnvironmentId();
@@ -84,7 +86,7 @@ export function BotModelPicker(props: ModelProps) {
     <ModelControl {...props} environmentId={environmentId} />
   ) : (
     <Button disabled size="sm" variant="ghost">
-      {props.value?.model ?? gt`Auto`}
+      {props.value?.model ?? props.emptyLabel ?? gt`Auto`}
     </Button>
   );
 }
@@ -93,6 +95,7 @@ function ModelControl({
   role,
   value,
   onChange,
+  emptyLabel,
 }: ModelProps & { environmentId: EnvironmentId }) {
   const gt = useGT();
   const providers = useEnvironmentProviders().get(environmentId) ?? [];
@@ -115,20 +118,21 @@ function ModelControl({
         optionsModel,
       )
     : getCustomModelOptionsByInstance(settings, providers, seed?.instanceId, optionsModel);
-  const label = router ? gt`Router model` : gt`Primary model`;
+  const label = emptyLabel ?? (router ? gt`Router model` : gt`Primary model`);
   return (
     <>
       {seed ? (
         <ProviderModelPicker
           environmentId={environmentId}
           activeInstanceId={seed.instanceId}
-          model={model}
+          // Opening the list must not show a model as already chosen.
+          model={emptyLabel !== undefined && value === null ? "" : model}
           lockedProvider={null}
           instanceEntries={entries}
           modelOptionsByInstance={options}
           settingLabel={label}
           {...(!value
-            ? { triggerLabel: gt`Auto` }
+            ? { triggerLabel: emptyLabel ?? gt`Auto` }
             : !entry
               ? { triggerLabel: value.model + " (" + gt`Unavailable` + ")" }
               : {})}
@@ -136,7 +140,7 @@ function ModelControl({
         />
       ) : (
         <Button aria-label={label} disabled size="sm" variant="ghost">
-          {value?.model ?? gt`Unavailable`}
+          {value?.model ?? emptyLabel ?? gt`Unavailable`}
         </Button>
       )}
       {value && entry && (

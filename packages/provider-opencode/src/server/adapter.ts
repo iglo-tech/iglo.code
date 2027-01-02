@@ -2399,6 +2399,7 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
             type: "turn_item.updated",
             driver: OPENCODE_PROVIDER,
             turnItem,
+            ...(status.item === "pending" ? { inputStreaming: true } : {}),
           });
         });
 

@@ -28,11 +28,14 @@ import {
 import { operations } from "../mcp/toolkits/bots/handlers.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { make } from "./BotAnswerDelivery.ts";
+import * as BotAnswerDelivery from "./BotAnswerDelivery.ts";
 import * as BotCompletionGuard from "./BotCompletionGuard.ts";
 import * as BotIntakeRouter from "./BotIntakeRouter.ts";
 import * as BotResults from "./BotResults.ts";
 import { WorkerdBotsClient, failure } from "./WorkerdBotsClient.ts";
+
+const make = (send: Parameters<typeof BotAnswerDelivery.make>[0]) =>
+  BotAnswerDelivery.make(send, () => Effect.void);
 
 const resultsLayer = Layer.merge(
   layer,

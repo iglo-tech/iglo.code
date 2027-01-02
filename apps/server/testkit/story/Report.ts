@@ -60,6 +60,10 @@ export const describeStep = (step: Step): string => {
       return step.failing ? "event writes fail" : "event writes work again";
     case "CloseSession":
       return `${step.threadId} session closed by iglo.code`;
+    case "Cards":
+      return "bot cards";
+    case "ClickCard":
+      return `${step.threadId}: ${step.click} its card`;
     case "ResumeQueuedRuns":
       return "resumeQueuedRuns";
     case "Advance":

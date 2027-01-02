@@ -6,9 +6,11 @@ import {
   CommandId,
   ProviderSessionId,
   ThreadId,
+  type RunAttemptId,
   type RunId,
   type ProviderThreadId,
   type ProviderTurnId,
+  type TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -22,6 +24,7 @@ import {
   type OrchestrationV2PromptSuggestion,
   type OrchestrationV2RestartCancelledBackgroundWork as Work,
   type OrchestrationV2PendingBackgroundTask,
+  type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
@@ -104,7 +107,10 @@ import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import {
+  makeProviderFailure,
+  ProviderTurnStalledError,
+} from "@t3tools/provider-core/server/failure";
 import {
   endOrphanedNativeSubagent,
   endRunlessRootTurns,
@@ -112,6 +118,7 @@ import {
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { pullRequestWatchWillWake } from "./pullRequestWatch.ts";
+import { awakeSlice, SILENT_ITEM_TYPES, StuckWorkLimits } from "./stuckWork.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 
@@ -140,14 +147,53 @@ const isOwnBusyTurn = (turnKey: string, own: OwnBusyTurns) =>
     );
   });
 const UNLOAD_THREAD_TIMEOUT_MS = 10 * 1000;
-// Providers can announce a retry and never resume. Longer than any adapter's own stall handling.
-const PROVIDER_RETRY_STALL_TIMEOUT = Duration.minutes(15);
+/** How long an accepted interrupt may take to end a stalled turn before its process is replaced. */
+const STALLED_TURN_STOP_GRACE = "10 seconds";
 type ProviderErrorItem = Extract<OrchestrationV2TurnItem, { readonly type: "error" }>;
 type ProviderRetryItem = ProviderErrorItem & {
   readonly providerTurnId: ProviderTurnId;
   readonly providerThreadId: ProviderThreadId;
   readonly retry: NonNullable<ProviderErrorItem["retry"]>;
 };
+/** A root turn from its start, or a native child's turn that announced a retry. */
+interface WatchedTurn {
+  readonly runtime: ProviderAdapter.ProviderAdapterSessionRuntime;
+  readonly threadId: ThreadId;
+  /** Null for a native child. */
+  readonly attemptId: RunAttemptId | null;
+  readonly runOrdinal: number | undefined;
+  readonly ended: Deferred.Deferred<void>;
+  readonly abortStart: Deferred.Deferred<never, ProviderTurnStalledError>;
+  /** Unset until the provider reports the turn. */
+  providerTurnId?: ProviderTurnId;
+  providerThreadId?: ProviderThreadId;
+  retry?: ProviderRetryItem | undefined;
+  /** Set once iglo.code stops the turn, so the terminal that causes is its failure. */
+  stalled?: OrchestrationV2ProviderFailure;
+  /** Tool items the model still writes the input of: open, but not running. */
+  readonly unfinishedInputs: Set<TurnItemId>;
+  active: boolean;
+}
+
+const eventThreadId = (event: ProviderAdapter.ProviderAdapterEvent): ThreadId | undefined => {
+  switch (event.type) {
+    case "turn_item.updated":
+      return event.turnItem.threadId;
+    case "message.updated":
+      return event.message.threadId;
+    case "node.updated":
+      return event.node.threadId;
+    case "plan.updated":
+      return event.plan.threadId;
+    case "subagent.updated":
+      return event.subagent.threadId;
+    case "provider_thread.updated":
+      return event.providerThread.appThreadId ?? undefined;
+    default:
+      return "threadId" in event ? event.threadId : undefined;
+  }
+};
+
 /** Suggestions outlive their sessions, so keep only the most recently updated threads. */
 const MAX_PROMPT_SUGGESTIONS = 256;
 /** Per provider thread, counting ended tasks; tasks still listed are kept beyond it. */
@@ -657,6 +703,8 @@ export const layerWithOptions = (
         }
         return agentTools(expanded.servers, tools.disabledSkills, tools.disabledAgentMcpServers);
       });
+      const stuckWorkLimits = yield* StuckWorkLimits;
+      const watchedTurns = new Set<WatchedTurn>();
       const eventSink = yield* EventSink.EventSinkV2;
       const commandOutput = yield* CommandOutputHub.CommandOutputHub;
       const promptSuggestionStore = yield* SubscriptionRef.make<
@@ -3390,7 +3438,7 @@ export const layerWithOptions = (
         const busyTurn = <E>(
           input: Pick<
             ProviderAdapter.ProviderAdapterTurnInput,
-            "threadId" | "providerThread" | "runOrdinal" | "runId"
+            "threadId" | "providerThread" | "runOrdinal" | "runId" | "attemptId"
           >,
           run: () => Effect.Effect<void, E>,
         ) =>
@@ -3432,7 +3480,36 @@ export const layerWithOptions = (
                         ),
                   ),
                 ),
-                run,
+                () =>
+                  watchTurn({
+                    runtime,
+                    threadId: input.threadId,
+                    attemptId: input.attemptId,
+                    runOrdinal: input.runOrdinal,
+                    providerThreadId: input.providerThread.id,
+                  }).pipe(
+                    Effect.flatMap((watch) =>
+                      run().pipe(
+                        Effect.raceFirst(
+                          Deferred.await(watch.abortStart).pipe(
+                            Effect.mapError(
+                              (cause) =>
+                                new ProviderAdapter.ProviderAdapterTurnStartError({
+                                  driver: runtime.driver,
+                                  threadId: input.threadId,
+                                  providerThreadId: input.providerThread.id,
+                                  runId: input.runId,
+                                  cause,
+                                }),
+                            ),
+                          ),
+                        ),
+                        Effect.onExit((exit) =>
+                          Effect.sync(() => Exit.isFailure(exit) && endWatch(watch)),
+                        ),
+                      ),
+                    ),
+                  ),
                 (_, exit) =>
                   Exit.isFailure(exit)
                     ? observeActivity(
@@ -3712,180 +3789,356 @@ export const layerWithOptions = (
           ),
       );
 
-      const makeRetryStallWatch = (entry: LiveSessionEntry) => {
-        const runningRetries = new Map<ProviderTurnId, ProviderRetryItem>();
-        const stalledRetries = new Map<ProviderTurnId, ProviderRetryItem>();
-        const stallTimers = new Map<ProviderTurnId, Fiber.Fiber<void>>();
-        // Claude and Pi keep the retry row running while a recovered reply streams, so any
-        // event on the retry's thread counts as the provider being alive.
-        const activeSinceCheck = new Set<ProviderTurnId>();
-        const noteThreadActivity = (event: ProviderAdapter.ProviderAdapterEvent) => {
-          if (runningRetries.size === 0) return;
-          const threadId =
-            event.type === "turn_item.updated"
-              ? event.turnItem.threadId
-              : event.type === "message.updated"
-                ? event.message.threadId
-                : event.type === "node.updated"
-                  ? event.node.threadId
-                  : event.type === "plan.updated"
-                    ? event.plan.threadId
-                    : undefined;
-          if (threadId === undefined) return;
-          for (const item of runningRetries.values()) {
-            if (item.threadId === threadId) activeSinceCheck.add(item.providerTurnId);
-          }
-        };
-        // Stops the stalled turn; its interrupted terminal is then reported as the retry's failure.
-        const stopStalledRetry = Effect.fn("ProviderSessionManager.stopStalledRetry")(
-          function* (item: ProviderRetryItem) {
-            if (runningRetries.get(item.providerTurnId) !== item) return;
-            // The terminal this stop causes must not interrupt the stop itself.
-            stallTimers.delete(item.providerTurnId);
-            const current = (yield* Ref.get(sessions)).get(
-              sessionKey(entry.runtime.providerSessionId),
-            );
-            if (current?.runtime !== entry.runtime) return;
-            const { providerThread } = yield* projectionStore.getProviderControlContext(
-              item.threadId,
-              { providerThreadId: item.providerThreadId, providerTurnId: item.providerTurnId },
-            );
-            if (providerThread === undefined || runningRetries.get(item.providerTurnId) !== item)
-              return;
-            stalledRetries.set(item.providerTurnId, item);
-            yield* entry.exposedRuntime
-              .interruptTurn({ providerThread, providerTurnId: item.providerTurnId })
-              .pipe(
-                // A slow stop can still end the turn later, so that terminal keeps the retry failure.
-                Effect.catchTags({
-                  ProviderAdapterInterruptTimeoutError: (cause) =>
-                    Effect.logWarning("orchestration-v2.provider-retry-stall-stop-timed-out", {
-                      providerSessionId: entry.runtime.providerSessionId,
-                      cause,
-                    }),
-                }),
-              );
-          },
-          (effect, item) =>
-            effect.pipe(
-              Effect.catchCause((cause) =>
-                Effect.sync(() => stalledRetries.delete(item.providerTurnId)).pipe(
-                  Effect.andThen(
-                    Effect.logWarning("orchestration-v2.provider-retry-stall-stop-failed", {
-                      providerSessionId: entry.runtime.providerSessionId,
+      // A provider that announced a retry of its own request is not waiting for its background work.
+      const silenceExplained = ({ threadId, retry, unfinishedInputs }: WatchedTurn) =>
+        projectionStore
+          .getThreadRecords(threadId, ["turnItems", "runtimeRequests", "providerThreads"], {
+            turnItemTypes: SILENT_ITEM_TYPES,
+            turnItemStatuses: ["pending", "running", "waiting"],
+            runtimeRequestStatuses: ["pending"],
+          })
+          .pipe(
+            Effect.map(
+              ({ turnItems, runtimeRequests, providerThreads }) =>
+                turnItems.some(
+                  (item) =>
+                    !unfinishedInputs.has(item.id) &&
+                    (retry === undefined || item.type !== "subagent"),
+                ) ||
+                runtimeRequests.length > 0 ||
+                (retry === undefined &&
+                  providerThreads.some(
+                    (thread) => (thread.pendingBackgroundTasks?.length ?? 0) > 0,
+                  )),
+            ),
+            // Never stop a turn on a read that failed.
+            Effect.orElseSucceed(() => true),
+          );
+
+      const hasBackgroundWork = (threadId: ThreadId) =>
+        projectionStore.getThreadRecords(threadId, ["providerThreads"]).pipe(
+          Effect.map(({ providerThreads }) =>
+            providerThreads.some((thread) => (thread.pendingBackgroundTasks?.length ?? 0) > 0),
+          ),
+          Effect.orElseSucceed(() => true),
+        );
+
+      const stopWithin = (duration: Duration.Input, watch: WatchedTurn) =>
+        Deferred.await(watch.ended).pipe(Effect.timeoutOption(duration), Effect.map(Option.isSome));
+
+      /** Ends a turn whose provider went silent, with its process when that no longer answers. */
+      const stopStalledTurn = Effect.fn("ProviderSessionManager.stopStalledTurn")(
+        function* (watch: WatchedTurn, limit: Duration.Duration) {
+          const { runtime, threadId, providerTurnId, retry } = watch;
+          const { providerSessionId } = runtime;
+          const liveEntry = Ref.get(sessions).pipe(
+            Effect.map((current) => {
+              const entry = current.get(sessionKey(providerSessionId));
+              return entry?.runtime === runtime ? entry : undefined;
+            }),
+          );
+          const entry = yield* liveEntry;
+          if (entry === undefined) return;
+          const stalled = new ProviderTurnStalledError({
+            phase: providerTurnId === undefined ? "start" : "turn",
+            minutes: Math.max(1, Math.round(Duration.toMinutes(limit))),
+          });
+          yield* Effect.logWarning("orchestration-v2.provider-turn-stalled", {
+            providerSessionId,
+            threadId,
+            providerTurnId,
+            phase: stalled.phase,
+          });
+          if (providerTurnId !== undefined) {
+            watch.stalled = makeProviderFailure({ cause: stalled, class: "provider_error" });
+            const control =
+              watch.providerThreadId === undefined
+                ? undefined
+                : yield* projectionStore.getProviderControlContext(threadId, {
+                    providerThreadId: watch.providerThreadId,
+                    providerTurnId,
+                  });
+            if (Deferred.isDoneUnsafe(watch.ended)) return;
+            if (control?.providerThread !== undefined) {
+              yield* entry.exposedRuntime
+                .interruptTurn({ providerThread: control.providerThread, providerTurnId })
+                .pipe(
+                  Effect.catchCause((cause) =>
+                    Effect.logWarning("orchestration-v2.provider-turn-stall-interrupt-failed", {
+                      providerSessionId,
                       cause,
                     }),
                   ),
-                ),
-              ),
-            ),
-        );
-        const stopStallTimer = (providerTurnId: ProviderTurnId) => {
-          const fiber = stallTimers.get(providerTurnId);
-          stallTimers.delete(providerTurnId);
-          activeSinceCheck.delete(providerTurnId);
-          return fiber === undefined ? Effect.void : Fiber.interrupt(fiber);
-        };
-        const trackProviderRetry = (
-          event: ProviderAdapter.ProviderAdapterEvent,
-        ): {
-          readonly event: ProviderAdapter.ProviderAdapterEvent;
-          readonly armed?: ProviderRetryItem;
-          readonly settled?: ProviderTurnId;
-        } => {
-          noteThreadActivity(event);
-          if (event.type === "turn_item.updated") {
-            const item = event.turnItem;
-            if (
-              item.type !== "error" ||
-              item.retry === undefined ||
-              item.providerTurnId === null ||
-              item.providerThreadId === null
-            )
-              return { event };
-            const retryItem = {
-              ...item,
-              providerTurnId: item.providerTurnId,
-              providerThreadId: item.providerThreadId,
-              retry: item.retry,
-            };
-            if (item.status === "running") {
-              runningRetries.set(retryItem.providerTurnId, retryItem);
-              return { event, armed: retryItem };
+                );
             }
-            // A stall marker is set only once the stop is sent, so only the terminal clears it.
-            runningRetries.delete(retryItem.providerTurnId);
-            return { event, settled: retryItem.providerTurnId };
+            // A slow stop can still end the turn, and that terminal carries its token usage.
+            if (yield* stopWithin(STALLED_TURN_STOP_GRACE, watch)) return;
           }
-          if (event.type === "provider_turn.updated") {
-            if (event.providerTurn.status === "running") return { event };
-            runningRetries.delete(event.providerTurn.id);
-            const settled = event.providerTurn.id;
-            return stalledRetries.has(settled) &&
-              (event.providerTurn.status === "interrupted" ||
-                event.providerTurn.status === "cancelled")
-              ? {
-                  event: { ...event, providerTurn: { ...event.providerTurn, status: "failed" } },
-                  settled,
-                }
-              : { event, settled };
+          // A native child ends with the turn it belongs to, which has its own watch.
+          if (watch.runOrdinal === undefined && retry !== undefined) return;
+          if ((yield* liveEntry) === undefined) return;
+          const shared = yield* manager.otherWorkingThreads({ providerSessionId, threadId });
+          // A turn that never started must not take a dev server from an earlier one with it.
+          const keepsBackgroundWork =
+            providerTurnId === undefined && (yield* hasBackgroundWork(threadId));
+          // A hung start would otherwise hold this thread's effects, the retry included.
+          const abortStart = Deferred.fail(watch.abortStart, stalled);
+          if (shared.length === 0 && !keepsBackgroundWork) {
+            yield* releaseEntry({
+              providerSessionId,
+              reason: "runtime_error",
+              detail: stalled.message,
+              retireProcess: true,
+              eventStreamCause: Cause.fail(
+                new ProviderAdapter.ProviderAdapterEventStreamError({
+                  driver: runtime.driver,
+                  providerSessionId,
+                  raisedByT3: true,
+                  cause: stalled,
+                }),
+              ),
+            }).pipe(Effect.ensuring(abortStart));
+            return;
           }
-          if (event.type !== "turn.terminal") return { event };
-          runningRetries.delete(event.providerTurnId);
-          const stalled = stalledRetries.get(event.providerTurnId);
-          stalledRetries.delete(event.providerTurnId);
-          const settled = event.providerTurnId;
+          // Something else works in this process, so only this turn ends.
+          yield* abortStart;
           if (
-            stalled === undefined ||
-            (event.status !== "interrupted" && event.status !== "cancelled")
+            providerTurnId === undefined ||
+            watch.providerThreadId === undefined ||
+            watch.runOrdinal === undefined ||
+            watch.stalled === undefined
           )
-            return { event, settled };
-          return {
-            settled,
-            event: {
+            return;
+          yield* publishToSubscribers(entry.eventSubscribers, {
+            type: "turn.terminal",
+            driver: runtime.driver,
+            providerThreadId: watch.providerThreadId,
+            providerTurnId,
+            runOrdinal: watch.runOrdinal,
+            failureItemOrdinal: watch.runOrdinal * 100 + 97,
+            status: "failed",
+            failure: watch.stalled,
+            threadDisposition: "broken",
+          });
+          yield* observeActivity(
+            providerSessionId,
+            markIdle(providerSessionId, watch.providerThreadId, watch.runOrdinal, runtime),
+          );
+          endWatch(watch);
+        },
+        (effect, watch) =>
+          effect.pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("orchestration-v2.provider-turn-stall-stop-failed", {
+                providerSessionId: watch.runtime.providerSessionId,
+                cause,
+              }),
+            ),
+          ),
+      );
+
+      const endWatch = (watch: WatchedTurn) => {
+        watchedTurns.delete(watch);
+        Deferred.doneUnsafe(watch.ended, Effect.void);
+      };
+
+      // One timer per running turn and minute; events only set a flag.
+      const watchTurn = Effect.fnUntraced(function* (
+        input: Pick<WatchedTurn, "runtime" | "threadId" | "attemptId" | "runOrdinal"> &
+          Partial<WatchedTurn>,
+      ) {
+        const watch: WatchedTurn = {
+          active: false,
+          unfinishedInputs: new Set(),
+          ended: yield* Deferred.make<void>(),
+          abortStart: yield* Deferred.make<never, ProviderTurnStalledError>(),
+          ...input,
+        };
+        // A thread runs one turn at a time, so a turn that never reported its end is over.
+        if (watch.attemptId !== null)
+          for (const other of watchedTurns)
+            if (
+              other.runtime === watch.runtime &&
+              other.threadId === watch.threadId &&
+              other.attemptId !== null
+            )
+              endWatch(other);
+        watchedTurns.add(watch);
+        yield* Effect.gen(function* () {
+          let silentMs = 0;
+          let opening = false;
+          while (!Deferred.isDoneUnsafe(watch.ended)) {
+            const wasOpening = opening;
+            opening = watch.runtime.providerSession.startupPhase !== undefined;
+            // The prompt goes out only once the session is open.
+            if (wasOpening && !opening) silentMs = 0;
+            const limit =
+              watch.providerTurnId === undefined
+                ? // The adapter bounds how long it opens a session, which can take minutes.
+                  opening
+                  ? stuckWorkLimits.silence
+                  : stuckWorkLimits.start
+                : Duration.sum(
+                    stuckWorkLimits.silence,
+                    Duration.millis(watch.retry?.retry.retryDelayMs ?? 0),
+                  );
+            const slept = yield* awakeSlice(limit);
+            if (watch.active || slept === 0) {
+              watch.active = false;
+              silentMs = 0;
+              continue;
+            }
+            silentMs += slept;
+            if (silentMs < Duration.toMillis(limit)) continue;
+            if (watch.providerTurnId !== undefined && (yield* silenceExplained(watch))) {
+              silentMs = 0;
+              continue;
+            }
+            // The stop can release the session, so it must not run as part of it.
+            yield* stopStalledTurn(watch, limit).pipe(Effect.forkIn(layerScope));
+            return;
+          }
+        }).pipe(
+          Effect.raceFirst(Deferred.await(watch.ended)),
+          Effect.forkIn(layerScope, { startImmediately: true }),
+        );
+        return watch;
+      });
+
+      const makeStallWatch = (entry: LiveSessionEntry) => {
+        const { runtime } = entry;
+        const ownWatches = () => [...watchedTurns].filter((watch) => watch.runtime === runtime);
+        const parentOfNative = new Map<ThreadId, ThreadId>();
+        const noteActivity = (event: ProviderAdapter.ProviderAdapterEvent) => {
+          if (
+            event.type === "provider_session.updated" ||
+            event.type === "prompt_suggestion.updated"
+          )
+            return;
+          if (event.type === "subagent.updated" && event.subagent.childThreadId !== null)
+            parentOfNative.set(event.subagent.childThreadId, event.subagent.threadId);
+          const own = ownWatches();
+          // A native child speaks for the turn that waits on it, or for all when that is unknown.
+          const spokenFor = new Set<ThreadId>();
+          let speaker = eventThreadId(event);
+          while (speaker !== undefined && !spokenFor.has(speaker)) {
+            spokenFor.add(speaker);
+            speaker = parentOfNative.get(speaker);
+          }
+          const exact = own.filter((watch) => spokenFor.has(watch.threadId));
+          for (const watch of exact.length > 0 ? exact : own) watch.active = true;
+        };
+        const byTurn = (providerTurnId: ProviderTurnId) =>
+          ownWatches().find((watch) => watch.providerTurnId === providerTurnId);
+        return {
+          noteActivity,
+          end: () => ownWatches().forEach(endWatch),
+          // Runs for every provider event; spans would be per-event noise.
+          track: Effect.fnUntraced(function* (event: ProviderAdapter.ProviderAdapterEvent) {
+            noteActivity(event);
+            if (event.type === "turn_item.updated") {
+              const item = event.turnItem;
+              const unfinishedInputs = ownWatches().find(
+                (watch) => watch.threadId === item.threadId,
+              )?.unfinishedInputs;
+              if (event.inputStreaming === true) unfinishedInputs?.add(item.id);
+              else unfinishedInputs?.delete(item.id);
+              if (
+                item.type !== "error" ||
+                item.retry === undefined ||
+                item.providerTurnId === null ||
+                item.providerThreadId === null
+              )
+                return event;
+              const { providerTurnId, providerThreadId } = item;
+              const known = byTurn(providerTurnId);
+              if (item.status !== "running") {
+                // The stop itself ends the retry row, whose failure the turn still reports.
+                if (known !== undefined && known.stalled === undefined) known.retry = undefined;
+                return event;
+              }
+              const retry = { ...item, providerTurnId, providerThreadId, retry: item.retry };
+              if (known !== undefined) known.retry = retry;
+              else
+                yield* watchTurn({
+                  runtime,
+                  threadId: item.threadId,
+                  attemptId: null,
+                  runOrdinal: undefined,
+                  providerTurnId,
+                  providerThreadId,
+                  retry,
+                });
+              return event;
+            }
+            if (event.type === "provider_turn.updated") {
+              const turn = event.providerTurn;
+              let known = byTurn(turn.id);
+              if (
+                known === undefined &&
+                (turn.status === "pending" || turn.status === "running") &&
+                turn.runAttemptId !== null
+              ) {
+                known = ownWatches().find((watch) => watch.attemptId === turn.runAttemptId);
+                if (known !== undefined) {
+                  known.providerTurnId = turn.id;
+                  known.providerThreadId = turn.providerThreadId;
+                }
+              }
+              if (turn.status !== "running") {
+                if (known?.stalled === undefined) {
+                  // A root turn ends with its terminal; a native child has none of its own.
+                  if (known?.attemptId === null) endWatch(known);
+                  return event;
+                }
+                return turn.status === "interrupted" || turn.status === "cancelled"
+                  ? { ...event, providerTurn: { ...turn, status: "failed" as const } }
+                  : event;
+              }
+              return event;
+            }
+            if (event.type !== "turn.terminal") return event;
+            const watch =
+              byTurn(event.providerTurnId) ??
+              ownWatches().find(
+                (starting) =>
+                  starting.providerTurnId === undefined &&
+                  starting.runOrdinal === event.runOrdinal &&
+                  starting.providerThreadId === event.providerThreadId,
+              );
+            if (watch === undefined) return event;
+            endWatch(watch);
+            const { retry, stalled } = watch;
+            if (
+              stalled === undefined ||
+              (event.status !== "interrupted" && event.status !== "cancelled")
+            )
+              return event;
+            return {
               type: "turn.terminal",
               driver: event.driver,
               providerThreadId: event.providerThreadId,
               providerTurnId: event.providerTurnId,
               runOrdinal: event.runOrdinal,
-              failureItemOrdinal: stalled.ordinal,
-              failureItemId: stalled.id,
+              failureItemOrdinal: retry?.ordinal ?? event.runOrdinal * 100 + 97,
+              ...(retry === undefined ? {} : { failureItemId: retry.id, retry: retry.retry }),
               status: "failed",
-              failure: { ...stalled.failure, retryable: false },
-              retry: stalled.retry,
-              ...(stalled.startedAt === null ? {} : { retryStartedAt: stalled.startedAt }),
+              failure:
+                retry === undefined
+                  ? stalled
+                  : {
+                      ...retry.failure,
+                      // Usage-limit recovery owns a limit; anything else gets the one stall retry.
+                      ...(retry.failure.class === "usage_limit" ? {} : { code: stalled.code }),
+                      retryable: false,
+                    },
+              ...(retry?.startedAt == null ? {} : { retryStartedAt: retry.startedAt }),
               ...(event.childTurnsContinue === true ? { childTurnsContinue: true } : {}),
               threadDisposition: event.threadDisposition,
               ...(event.retainedRuntimeRequestIds === undefined
                 ? {}
                 : { retainedRuntimeRequestIds: event.retainedRuntimeRequestIds }),
-            },
-          };
-        };
-        return {
-          track: trackProviderRetry,
-          // Runs for every provider event; spans would be per-event noise. Timers are children
-          // of the pump fiber, so a released session takes them down.
-          update: Effect.fnUntraced(function* (tracked: ReturnType<typeof trackProviderRetry>) {
-            const item = tracked.armed;
-            if (item === undefined) {
-              if (tracked.settled !== undefined) yield* stopStallTimer(tracked.settled);
-              return;
-            }
-            yield* stopStallTimer(item.providerTurnId);
-            const window = Duration.sum(
-              PROVIDER_RETRY_STALL_TIMEOUT,
-              Duration.millis(item.retry.retryDelayMs ?? 0),
-            );
-            const timer = yield* Effect.gen(function* () {
-              // Only a thread that stayed silent for a whole window has stalled.
-              do {
-                activeSinceCheck.delete(item.providerTurnId);
-                yield* Effect.sleep(window);
-              } while (activeSinceCheck.has(item.providerTurnId));
-              yield* stopStalledRetry(item);
-            }).pipe(Effect.forkChild({ startImmediately: true }));
-            stallTimers.set(item.providerTurnId, timer);
+            } satisfies ProviderAdapter.ProviderAdapterEvent;
           }),
         };
       };
@@ -3997,7 +4250,7 @@ export const layerWithOptions = (
       ) => {
         let stoppedByProvider = false;
         let lastSessionStatus = entry.runtime.providerSession.status;
-        const retryStalls = makeRetryStallWatch(entry);
+        const stalls = makeStallWatch(entry);
         const sessionUpdates = makeSessionUpdatePersister(entry, initialPersisted);
         return entry.runtime.events.pipe(
           // Several adapters never end their event stream, and a parked pump retains the whole session.
@@ -4006,6 +4259,7 @@ export const layerWithOptions = (
             if (shutdownSignal.received) return Effect.void;
             // Live output bypasses persistence and subscribers so floods cannot delay domain events.
             if (nativeEvent.type === "command_output.delta") {
+              stalls.noteActivity(nativeEvent);
               return refreshPinnedIdle(entry).pipe(
                 Effect.andThen(commandOutput.append(nativeEvent)),
               );
@@ -4061,114 +4315,119 @@ export const layerWithOptions = (
                 return next;
               });
             }
-            const tracked = retryStalls.track(nativeEvent);
-            const event = tracked.event;
-            const armRetryStall = retryStalls.update(tracked);
-            const releaseLiveOutput =
-              event.type === "turn_item.updated" &&
-              event.turnItem.type === "command_execution" &&
-              !isOrchestrationV2WorkActive(event.turnItem.status)
-                ? commandOutput.finish({
-                    threadId: event.turnItem.threadId,
-                    itemId: event.turnItem.id,
-                  })
-                : Effect.void;
-            // Metadata can change while idle without extending the runtime's lifetime.
-            const metadataOnly =
-              event.type === "provider_session.updated" &&
-              event.providerSession.status === lastSessionStatus;
-            if (event.type === "provider_session.updated") {
-              lastSessionStatus = event.providerSession.status;
-              if (lastSessionStatus === "stopped") stoppedByProvider = true;
-            }
-            return armRetryStall.pipe(
-              Effect.andThen(
-                event.type === "provider_session.updated"
-                  ? sessionUpdates.persist(event)
-                  : Effect.void,
-              ),
-              Effect.andThen(
-                Effect.gen(function* () {
-                  if (
-                    event.type === "provider_thread.updated" &&
-                    event.providerThread.status === "error"
-                  ) {
-                    const threadId = event.providerThread.appThreadId;
-                    yield* Ref.update(sessions, (sessions) => {
-                      const key = sessionKey(entry.runtime.providerSessionId);
-                      const latest = sessions.get(key);
-                      if (latest?.runtime !== entry.runtime || threadId === null) return sessions;
-                      const loadedProviderThreadKeyByThread = new Map(
-                        latest.loadedProviderThreadKeyByThread,
-                      );
-                      loadedProviderThreadKeyByThread.delete(threadId);
-                      return new Map(sessions).set(key, {
-                        ...latest,
-                        loadedProviderThreadKeyByThread,
-                      });
-                    });
-                  }
-                  // Requests and recovered background commands can arrive before a run subscribes.
-                  const threadId = sessionScopedArtifactThreadId(event);
-                  if (threadId !== undefined) {
-                    yield* Effect.gen(function* () {
-                      const current = (yield* Ref.get(sessions)).get(
-                        sessionKey(entry.runtime.providerSessionId),
-                      );
+            return stalls.track(nativeEvent).pipe(
+              Effect.flatMap((event) => {
+                const releaseLiveOutput =
+                  event.type === "turn_item.updated" &&
+                  event.turnItem.type === "command_execution" &&
+                  !isOrchestrationV2WorkActive(event.turnItem.status)
+                    ? commandOutput.finish({
+                        threadId: event.turnItem.threadId,
+                        itemId: event.turnItem.id,
+                      })
+                    : Effect.void;
+                // Metadata can change while idle without extending the runtime's lifetime.
+                const metadataOnly =
+                  event.type === "provider_session.updated" &&
+                  event.providerSession.status === lastSessionStatus;
+                if (event.type === "provider_session.updated") {
+                  lastSessionStatus = event.providerSession.status;
+                  if (lastSessionStatus === "stopped") stoppedByProvider = true;
+                }
+                return (
+                  event.type === "provider_session.updated"
+                    ? sessionUpdates.persist(event)
+                    : Effect.void
+                ).pipe(
+                  Effect.andThen(
+                    Effect.gen(function* () {
                       if (
-                        current?.runtime !== entry.runtime ||
-                        ((event.type === "provider_thread.updated" ||
-                          event.type === "subagent.updated" ||
-                          (event.type === "turn_item.updated" && event.sessionScoped === true)) &&
-                          !current.attachedThreadIds.has(threadId))
-                      )
-                        return;
-                      yield* providerEventIngestor
-                        .ingestNormalized({
-                          providerSessionId: entry.runtime.providerSessionId,
-                          providerInstanceId: entry.runtime.instanceId,
-                          threadId,
-                          event,
-                        })
-                        .pipe(
-                          Effect.mapError(
-                            (cause) =>
-                              new ProviderAdapter.ProviderAdapterEventStreamError({
-                                driver: entry.runtime.driver,
-                                providerSessionId: entry.runtime.providerSessionId,
-                                raisedByT3: true,
-                                cause,
-                              }),
-                          ),
-                        );
-                    }).pipe(entry.requestEventPermit.withPermits(1));
-                  } else {
-                    yield* publishToSubscribers(entry.eventSubscribers, event);
-                  }
-                  yield* releaseLiveOutput;
-                  if (nativeEvent.type === "turn_item.updated") {
-                    entry.runtime.onTurnItemDelivered?.(nativeEvent.turnItem);
-                  }
-                }),
-              ),
-              // A waiting update can release the session immediately when activity reschedules it.
-              Effect.andThen(
-                observeActivity(
-                  entry.runtime.providerSessionId,
-                  event.type === "turn.terminal"
-                    ? markIdle(
-                        entry.runtime.providerSessionId,
-                        event.providerThreadId,
-                        event.runOrdinal,
-                        entry.runtime,
-                      )
-                    : metadataOnly
-                      ? Effect.void
-                      : touchActivity(entry.runtime.providerSessionId, { providerActivity: true }),
-                ),
-              ),
+                        event.type === "provider_thread.updated" &&
+                        event.providerThread.status === "error"
+                      ) {
+                        const threadId = event.providerThread.appThreadId;
+                        yield* Ref.update(sessions, (sessions) => {
+                          const key = sessionKey(entry.runtime.providerSessionId);
+                          const latest = sessions.get(key);
+                          if (latest?.runtime !== entry.runtime || threadId === null)
+                            return sessions;
+                          const loadedProviderThreadKeyByThread = new Map(
+                            latest.loadedProviderThreadKeyByThread,
+                          );
+                          loadedProviderThreadKeyByThread.delete(threadId);
+                          return new Map(sessions).set(key, {
+                            ...latest,
+                            loadedProviderThreadKeyByThread,
+                          });
+                        });
+                      }
+                      // Requests and recovered background commands can arrive before a run subscribes.
+                      const threadId = sessionScopedArtifactThreadId(event);
+                      if (threadId !== undefined) {
+                        yield* Effect.gen(function* () {
+                          const current = (yield* Ref.get(sessions)).get(
+                            sessionKey(entry.runtime.providerSessionId),
+                          );
+                          if (
+                            current?.runtime !== entry.runtime ||
+                            ((event.type === "provider_thread.updated" ||
+                              event.type === "subagent.updated" ||
+                              (event.type === "turn_item.updated" &&
+                                event.sessionScoped === true)) &&
+                              !current.attachedThreadIds.has(threadId))
+                          )
+                            return;
+                          yield* providerEventIngestor
+                            .ingestNormalized({
+                              providerSessionId: entry.runtime.providerSessionId,
+                              providerInstanceId: entry.runtime.instanceId,
+                              threadId,
+                              event,
+                            })
+                            .pipe(
+                              Effect.mapError(
+                                (cause) =>
+                                  new ProviderAdapter.ProviderAdapterEventStreamError({
+                                    driver: entry.runtime.driver,
+                                    providerSessionId: entry.runtime.providerSessionId,
+                                    raisedByT3: true,
+                                    cause,
+                                  }),
+                              ),
+                            );
+                        }).pipe(entry.requestEventPermit.withPermits(1));
+                      } else {
+                        yield* publishToSubscribers(entry.eventSubscribers, event);
+                      }
+                      yield* releaseLiveOutput;
+                      if (nativeEvent.type === "turn_item.updated") {
+                        entry.runtime.onTurnItemDelivered?.(nativeEvent.turnItem);
+                      }
+                    }),
+                  ),
+                  // A waiting update can release the session immediately when activity reschedules it.
+                  Effect.andThen(
+                    observeActivity(
+                      entry.runtime.providerSessionId,
+                      event.type === "turn.terminal"
+                        ? markIdle(
+                            entry.runtime.providerSessionId,
+                            event.providerThreadId,
+                            event.runOrdinal,
+                            entry.runtime,
+                          )
+                        : metadataOnly
+                          ? Effect.void
+                          : touchActivity(entry.runtime.providerSessionId, {
+                              providerActivity: true,
+                            }),
+                    ),
+                  ),
+                );
+              }),
             );
           }),
+          Effect.ensuring(Effect.sync(stalls.end)),
           Effect.ensuring(sessionUpdates.cancel),
           Effect.exit,
           Effect.flatMap((exit) =>

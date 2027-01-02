@@ -12,7 +12,7 @@ const make = Effect.gen(function* () {
   const { list, upsert, archive, cards, setStatus, threads: registered } = yield* WorkerdBotsClient;
   const threads = yield* BotThreads.make;
   const generate = yield* BotGeneration.make;
-  const delivery = yield* BotAnswerDelivery.make(threads.send);
+  const delivery = yield* BotAnswerDelivery.make(threads.send, threads.resume);
   const runAction = yield* BotCardActions.make(threads.recent, generate);
   const send = yield* BotIntakeRouter.make(threads, generate);
   const listThreads = Effect.fn("Bots.listThreads")(({ botId }: { botId: string }) =>

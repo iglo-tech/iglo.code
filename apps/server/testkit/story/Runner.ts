@@ -18,10 +18,19 @@ import * as FiberSet from "effect/FiberSet";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as BotAnswerDelivery from "../../src/bots/BotAnswerDelivery.ts";
+import { resumeStuckRun } from "../../src/bots/resumeStuckRun.ts";
+import * as StuckWork from "../../src/bots/StuckWork.ts";
+import { failure, WorkerdBotsClient } from "../../src/bots/WorkerdBotsClient.ts";
+import * as ServerEnvironment from "../../src/environment/ServerEnvironment.ts";
+import { OwnerCardsAvailable } from "../../src/orchestration-v2/stuckWork.ts";
+import * as Scheduler from "../../src/scheduling/Scheduler.ts";
+import * as Bots from "../Bots.ts";
 import * as SqlitePersistence from "../../src/persistence/Sqlite.ts";
 import * as PreviewAgentActivity from "../../src/preview/PreviewAgentActivity.ts";
 import * as EffectWorker from "../../src/orchestration-v2/EffectWorker.ts";
@@ -54,6 +63,7 @@ export interface StoryOptions extends Pick<
   ProviderReplayHarness.ProviderReplayLayerOptions,
   | "threadGroupsEnabled"
   | "continueThreadsAfterServerUpdate"
+  | "autoResumeLimitedThreads"
   | "responseStreamingMode"
   | "wrapProjectionStore"
 > {
@@ -67,6 +77,8 @@ export interface StoryOptions extends Pick<
   readonly expectedFailedEffects?: ReadonlyArray<string>;
   /** Starts the reactor that wakes a captain, as server.ts does. */
   readonly captainReactor?: boolean;
+  /** Runs the watch over stuck work against a real Fleet worker, for threads of `Bots.bot`. */
+  readonly ownerCards?: boolean;
 }
 
 export interface StoryRunner<Key extends string> {
@@ -74,6 +86,14 @@ export interface StoryRunner<Key extends string> {
   /** Operation tokens bound to one provider instance, e.g. `story.providers.claude.startTurn`. */
   readonly providers: { readonly [K in Key]: ProviderOps };
 }
+
+/** A jump of the test clock would otherwise time out the worker request in flight. */
+const inRealTime =
+  <Args extends ReadonlyArray<unknown>, A, E, R>(
+    request: (...args: Args) => Effect.Effect<A, E, R>,
+  ) =>
+  (...args: Args) =>
+    TestClock.withLive(request(...args));
 
 type StepOutcome =
   | { readonly _tag: "Accepted" }
@@ -90,6 +110,7 @@ const run = Effect.fn("Story.run")(function* (
     defaultModel,
     expectedFailedEffects = [],
     captainReactor = false,
+    ownerCards = false,
     providers,
     settings,
     ...harnessOptions
@@ -140,7 +161,10 @@ const run = Effect.fn("Story.run")(function* (
           },
         },
       ),
-    ).pipe(Layer.provide(Layer.succeed(Quiescence.Quiescence, quiescence.tracker))),
+    ).pipe(
+      Layer.provide(Layer.succeed(Quiescence.Quiescence, quiescence.tracker)),
+      Layer.provide(Layer.succeed(OwnerCardsAvailable, ownerCards)),
+    ),
   ).pipe(Effect.orDie);
   const orchestrator = Context.get(runtime, Orchestrator.OrchestratorV2);
   const eventSink = Context.get(runtime, EventSink.EventSinkV2);
@@ -162,6 +186,53 @@ const run = Effect.fn("Story.run")(function* (
     ).pipe(Effect.orDie);
     yield* Context.get(reactor, CaptainReplyReactor.CaptainReplyReactor).start();
   }
+
+  const fleet = ownerCards
+    ? yield* Layer.build(Bots.layer).pipe(
+        Effect.map((context) => {
+          const client = Context.get(context, WorkerdBotsClient);
+          return Context.make(WorkerdBotsClient, {
+            ...client,
+            cards: inRealTime(client.cards),
+            post: inRealTime(client.post),
+            register: inRealTime(client.register),
+            setStatus: inRealTime(client.setStatus),
+          });
+        }),
+        Effect.orDie,
+      )
+    : undefined;
+  const bots = Effect.suspend(() =>
+    fleet === undefined
+      ? Effect.fail(new StepFailed({ message: "the story has no ownerCards" }))
+      : Effect.succeed(Context.get(fleet, WorkerdBotsClient)),
+  );
+  const fleetError = (cause: { readonly message: string }) =>
+    new StepFailed({ message: cause.message });
+  let stuckWorkScope: Scope.Closeable | undefined;
+  const startStuckWork = Effect.fn("Story.startStuckWork")(function* () {
+    if (fleet === undefined) return;
+    const scope = yield* Scope.fork(yield* Effect.scope);
+    stuckWorkScope = scope;
+    const tracked = Layer.effect(
+      Scheduler.Scheduler,
+      Effect.map(Scheduler.Scheduler, ({ register }) => ({
+        register: (source, work) => register(source, quiescence.tracker.busy(work)),
+      })),
+    ).pipe(Layer.provide(Scheduler.layer));
+    yield* StuckWork.layer.pipe(
+      Layer.provide([
+        tracked,
+        Layer.succeedContext(Context.merge(runtime, fleet)),
+        Layer.succeed(ServerEnvironment.ServerEnvironment, {
+          getEnvironmentId: Effect.succeed(Bots.target.environmentId),
+          getDescriptor: Effect.die("a story has no environment descriptor"),
+        }),
+      ]),
+      Layer.buildWithScope(scope),
+    );
+  });
+  yield* startStuckWork();
 
   const recorded: Array<OrchestrationV2StoredEvent> = [];
   let recordedSignal = Deferred.makeUnsafe<void>();
@@ -451,6 +522,61 @@ const run = Effect.fn("Story.run")(function* (
         }
         return;
       }
+      case "Cards": {
+        // The next look at what changed.
+        yield* TestClock.adjust("5 seconds");
+        yield* settle;
+        const client = yield* bots;
+        const { cards = [] } = yield* client
+          .cards({ status: "all" })
+          .pipe(Effect.mapError(fleetError));
+        return yield* Effect.try({
+          try: () => step.check(cards),
+          catch: (cause) =>
+            new StepFailed({ message: cause instanceof Error ? cause.message : String(cause) }),
+        });
+      }
+      case "ClickCard": {
+        const threadId = resolve(step.threadId);
+        const client = yield* bots;
+        const { cards = [] } = yield* client
+          .cards({ status: "all" })
+          .pipe(Effect.mapError(fleetError));
+        const card = cards
+          .filter((candidate) => candidate.threadId === threadId)
+          .toSorted((a, b) => a.createdAt - b.createdAt)
+          .at(-1);
+        if (card === undefined) {
+          return yield* new StepFailed({ message: `${step.threadId} has no card` });
+        }
+        if (step.click === "dismiss") {
+          yield* client
+            .setStatus({ cardId: card.id, status: "dismissed" })
+            .pipe(Effect.mapError(fleetError));
+        } else {
+          const delivery = yield* BotAnswerDelivery.make(
+            () => Effect.die("a retry sends no message"),
+            (target, resume) =>
+              // A story has no checkout to prepare, so it ends the repeated setup itself.
+              resumeStuckRun(target.threadId, resume, (input) =>
+                orchestrator.dispatch({ type: "prepared-run.retry", ...input }),
+              ).pipe(
+                Effect.asVoid,
+                Effect.mapError((cause) => failure(cause.message)),
+                Effect.provide(Layer.merge(Layer.succeedContext(runtime), NodeCrypto.layer)),
+              ),
+          ).pipe(Effect.provideService(WorkerdBotsClient, client));
+          yield* delivery
+            .answer({
+              cardId: card.id,
+              answer: {},
+              resume:
+                step.modelSelection === undefined ? {} : { modelSelection: step.modelSelection },
+            })
+            .pipe(Effect.mapError(fleetError));
+        }
+        return yield* settle;
+      }
       case "ResumeQueuedRuns": {
         yield* orchestrator.resumeQueuedRuns.pipe(
           Effect.mapError((cause) => new StepFailed({ message: cause.message })),
@@ -502,10 +628,14 @@ const run = Effect.fn("Story.run")(function* (
           }
           yield* FiberSet.clear(workers);
         }
+        if (stuckWorkScope !== undefined) yield* Scope.close(stuckWorkScope, Exit.void);
         yield* recovery
           .reconcile(step.trigger)
           .pipe(Effect.mapError((cause) => new StepFailed({ message: cause.message })));
-        if (step.trigger === "startup") yield* orchestrator.recoverDelegatedTasks;
+        if (step.trigger === "startup") {
+          yield* orchestrator.recoverDelegatedTasks;
+          yield* startStuckWork();
+        }
         return yield* settle;
       }
       case "RestartWhileLocked": {

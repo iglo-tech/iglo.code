@@ -4,7 +4,8 @@ import { randomUUID } from "../../lib/utils";
 import { useSearch } from "@tanstack/react-router";
 import "../../index.css";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { BotCardRecord, BotCardEnrichment } from "@t3tools/contracts/bots";
+import { RunId } from "@t3tools/contracts/baseSchemas";
+import { stuckCardKey, type BotCardRecord, type BotCardEnrichment } from "@t3tools/contracts/bots";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { fakeTimers, render } from "../../../test/render";
@@ -70,6 +71,34 @@ it("limits the inbox to open cards and restores dismissed cards", async () => {
   await page.getByRole("menuitem", { name: "Choose a rollout strategy" }).click();
   await button("Move back to Open").click();
   expect(data.commands.status).toHaveBeenLastCalledWith({ cardId: "a", status: "open" });
+});
+
+it("offers Retry only on a card about stuck work, with no model chosen", async () => {
+  const stuck = card("stuck", {
+    kind: "blocker",
+    items: [],
+    selectionMode: "none",
+    dedupeKey: stuckCardKey(RunId.make("run")),
+  });
+  const data = fixture([stuck]);
+  await using screen = await render(<Dashboard data={data} />);
+  await expect.element(screen.getByText("Choose another model")).toBeVisible();
+  await button("Retry").click();
+  expect(data.commands.answer).toHaveBeenLastCalledWith({
+    cardId: "stuck",
+    answer: {},
+    resume: {},
+  });
+  const setupKey = stuckCardKey(RunId.make("run"), 1);
+  await screen.rerender(
+    <Dashboard data={{ ...data, cards: [{ ...stuck, dedupeKey: setupKey }] }} />,
+  );
+  await expect.element(button("Retry")).toBeVisible();
+  await expect.element(screen.getByText("Choose another model")).not.toBeInTheDocument();
+  await screen.rerender(
+    <Dashboard data={{ ...data, cards: [{ ...stuck, dedupeKey: "other" }] }} />,
+  );
+  await expect.element(button("Retry")).not.toBeInTheDocument();
 });
 
 it("resnoozes a legacy card with a preset or custom duration and wakes it in place", async () => {

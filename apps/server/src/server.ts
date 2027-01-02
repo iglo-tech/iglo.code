@@ -161,6 +161,9 @@ import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Bots from "./bots/Bots.ts";
 import * as BotResults from "./bots/BotResults.ts";
+import * as StuckWork from "./bots/StuckWork.ts";
+import * as Scheduler from "./scheduling/Scheduler.ts";
+import { OwnerCardsAvailable } from "./orchestration-v2/stuckWork.ts";
 import * as Workerd from "./bots/WorkerdBotsClient.ts";
 import * as ComposerDrafts from "./composerDrafts.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
@@ -713,6 +716,12 @@ const layerOrchestrationV2Runtime = RuntimeLayer.layerProduction.pipe(
     ),
   ),
   Layer.provide(UsageLimitSources.layerResetFallback),
+  Layer.provide(
+    Layer.effect(
+      OwnerCardsAvailable,
+      Effect.map(Workerd.WorkerdBotsClient, ({ configured }) => configured),
+    ).pipe(Layer.provide(Workerd.layer)),
+  ),
   Layer.provide(layerTaskFolders),
   Layer.provide(layerScheduledTaskWebhookOrigin),
   Layer.provide(ProviderUsageAnalytics.layer),
@@ -1063,6 +1072,7 @@ const layerMakeRoutes = Layer.mergeAll(
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer.pipe(Layer.provide(Bots.layer)),
     Layer.effectDiscard(BotResults.start()).pipe(Layer.provide(RuntimeLayer.layerEventSink)),
+    StuckWork.layer.pipe(Layer.provide(Layer.mergeAll(ProjectionStoreV2.layer, Scheduler.layer))),
     speechStreamRouteLayer,
     SpeechSynthesisStreams.speechSynthesisAudioRouteLayer,
   ),

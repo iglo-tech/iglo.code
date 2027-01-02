@@ -574,6 +574,8 @@ export const ProviderEvents = {
       readonly status?: "running" | "completed" | "failed" | "interrupted";
       /** The provider's own id for a command it runs as a native background task. */
       readonly nativeId?: string;
+      /** The model still writes the command, so it does not run yet. */
+      readonly inputStreaming?: true;
     },
   ) =>
     builder(
@@ -588,6 +590,7 @@ export const ProviderEvents = {
             {
               type: "turn_item.updated",
               driver: turn.driver,
+              ...(input.inputStreaming === true ? { inputStreaming: true } : {}),
               turnItem: {
                 id: itemId,
                 threadId: turn.threadId,

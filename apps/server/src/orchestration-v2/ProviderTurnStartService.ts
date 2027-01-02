@@ -74,6 +74,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 import { providerThreadCompacts } from "./ForkCompactionSupport.ts";
 import { isPromptCacheLikelyWarm } from "./promptCacheEstimate.ts";
+import { isStalledRun, PROVIDER_OUTPUT_ITEM_TYPES } from "./stuckWork.ts";
 import { isLimitCompaction } from "./usageLimitRecovery.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -530,6 +531,44 @@ export class ProviderTurnStartRunStateMissingError extends Schema.TaggedError<Pr
 
 export const isProviderTurnStartRunStateMissingError = Schema.is(
   ProviderTurnStartRunStateMissingError,
+);
+
+/**
+ * The request of a stalled run that got no answer at all. Its session may not hold the prompt, so a
+ * retry sends the request again instead of asking the agent to continue something it never saw.
+ */
+const unansweredStalledMessage = Effect.fn("ProviderTurnStartService.unansweredStalledMessage")(
+  function* (run: OrchestrationV2Run) {
+    const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+    const previousRunId = (of: OrchestrationV2Run) =>
+      of.manualContinuationOfRunId ??
+      (of.stallRetryOfRunId === undefined
+        ? undefined
+        : (of.restartContinuationOfRunId ?? of.usageLimitContinuationOfRunId));
+    const visited = new Set<RunId>();
+    let unanswered: OrchestrationV2Run | undefined;
+    let sourceId = previousRunId(run);
+    while (sourceId !== undefined && !visited.has(sourceId)) {
+      visited.add(sourceId);
+      const { runs, turnItems } = yield* projectionStore.getThreadRecords(
+        run.threadId,
+        ["runs", "turnItems"],
+        {
+          runIds: [sourceId],
+          turnItemRunIds: [sourceId],
+          turnItemTypes: [...PROVIDER_OUTPUT_ITEM_TYPES, "error"],
+        },
+      );
+      const source = runs.find((candidate) => candidate.id === sourceId);
+      if (source === undefined || !isStalledRun(source, turnItems)) break;
+      if (turnItems.some((item) => item.type !== "error")) return undefined;
+      unanswered = source;
+      sourceId = previousRunId(source);
+    }
+    return unanswered === undefined
+      ? undefined
+      : yield* projectionStore.getRunMessage(run.threadId, unanswered.id);
+  },
 );
 
 const RESUME_PROMPT = "Continue where you left off.";
@@ -1695,14 +1734,22 @@ export const layer: Layer.Layer<
       ) {
         if (!(yield* retireHandoffs(activeSideChatHandoffs)).committed) return;
       }
-      const manualResume =
+      const manualContinuation =
         run.manualContinuationOfRunId !== undefined && attempt.reason !== "steering_restart";
-      const continuation = manualResume ? manualContinuationInput(run, projection) : undefined;
+      // The retry of a failed turn carries a prompt; any other resume sends no text of its own.
+      const manualResume = manualContinuation && message.text === "";
+      const continuation = manualContinuation
+        ? manualContinuationInput(run, projection)
+        : undefined;
       const resumeSource = continuation?.unsentSource;
       const unsentResumeMessage =
         resumeSource !== undefined
           ? projection.messages.find((source) => source.id === resumeSource.userMessageId)
-          : undefined;
+          : attempt.reason === "steering_restart"
+            ? undefined
+            : yield* unansweredStalledMessage(run).pipe(
+                Effect.provideService(ProjectionStore.ProjectionStoreV2, projectionStore),
+              );
       const providerMessage = unsentResumeMessage ?? message;
       const settleStartFailure = Effect.fn("ProviderTurnStartService.settleStartFailure")(
         function* (failed: {

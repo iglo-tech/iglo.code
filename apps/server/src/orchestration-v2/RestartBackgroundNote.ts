@@ -4,6 +4,7 @@ import {
   isDeliveredProviderTurn,
   latestProviderTurnForAttempt,
   ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE,
+  ORCHESTRATION_V2_PROVIDER_STALLED_CODE,
   type OrchestrationV2AppThread,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2PendingBackgroundTask,
@@ -177,7 +178,7 @@ export function withRosterTask(
 const MAX_NOTE_ENTRIES = 10;
 
 /** Why background work stopped: a T3 server restart, or the provider process exiting under a live server. */
-export type BackgroundWorkLossCause = "server_restart" | "provider_exit";
+export type BackgroundWorkLossCause = "server_restart" | "provider_exit" | "stalled";
 
 /** Bounds entries and labels to protect the context budget. */
 export function restartCancelledBackgroundWorkNote(
@@ -186,7 +187,7 @@ export function restartCancelledBackgroundWorkNote(
 ): string {
   const omitted = work.length - MAX_NOTE_ENTRIES;
   return [
-    `Note: ${cause === "provider_exit" ? "the agent runtime process exited" : "the T3 server restarted"}, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:`,
+    `Note: ${cause === undefined || cause === "server_restart" ? "the T3 server restarted" : "the agent runtime process exited"}, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:`,
     ...work.slice(0, MAX_NOTE_ENTRIES).map((entry) => `- ${entry.kind}: ${entry.label}`),
     ...(omitted > 0 ? [`- and ${omitted} more`] : []),
   ].join("\n");
@@ -638,9 +639,11 @@ export function continuationStartRetryDelayMs(
   },
 ): number | undefined {
   if (!continuationFailedBeforePrompt(run, projection.providerTurns)) return;
-  // These fail the same way however often they start.
-  const failureClass = latestRootProviderFailure(run, projection.turnItems)?.class;
+  // These fail the same way however often they start, and a stall gets one retry of its own.
+  const failure = latestRootProviderFailure(run, projection.turnItems);
+  const failureClass = failure?.class;
   if (
+    failure?.code === ORCHESTRATION_V2_PROVIDER_STALLED_CODE ||
     failureClass === "usage_limit" ||
     failureClass === "permission_error" ||
     failureClass === "validation_error"

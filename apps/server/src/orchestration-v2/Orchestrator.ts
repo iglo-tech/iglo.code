@@ -148,6 +148,14 @@ import {
 } from "./pullRequestWatch.ts";
 import { outputRequestProblem, wasCutOwingOutput } from "./runOutput.ts";
 import {
+  type BotIncident,
+  type BotStandstill,
+  mayRetryStalledRun,
+  OwnerCardsAvailable,
+  RETRY_PROMPT,
+  standstillNoticeKey,
+} from "./stuckWork.ts";
+import {
   BACKGROUND_WORK_REFUSALS,
   SKILL_REQUIRES_NEW_TURN,
   userFacingDispatchErrorMessage,
@@ -737,6 +745,17 @@ export interface OrchestratorV2Shape {
     taskId?: NodeId,
     onPendingContinuation?: (run: OrchestrationV2Run) => void,
   ) => Effect.Effect<boolean, OrchestratorProjectionError>;
+  /** The bot whose work the thread does, itself or for a thread above it. */
+  readonly owningBotId: (
+    threadId: ThreadId,
+  ) => Effect.Effect<string | undefined, OrchestratorProjectionError>;
+  /** Set while the thread's latest run failed as a bot's work and nothing but a card or a reset moves it on. */
+  readonly botStandstill: (
+    threadId: ThreadId,
+  ) => Effect.Effect<BotStandstill | undefined, OrchestratorProjectionError>;
+  readonly botIncident: (
+    threadId: ThreadId,
+  ) => Effect.Effect<BotIncident | undefined, OrchestratorProjectionError>;
   /** Queued runs and child results that still count towards a delegated wait. */
   readonly delegatedWaitState: (
     threadId: ThreadId,
@@ -1129,6 +1148,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "delegated_task.remote.request":
     case "delegated_task.remote.complete":
     case "delegated_task.remote.start":
+    case "delegated_task.remote.reachability":
     case "delegated_task.remote.stop":
     case "delegated_task.wake-policy":
     case "delegated_task.completion-delivery.acknowledge":
@@ -2351,6 +2371,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const taskFolderStore = yield* TaskFolderStore.TaskFolderStore;
   const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
   const projectionStore = yield* ProjectionStoreV2;
+  const ownerCardsAvailable = yield* OwnerCardsAvailable;
   const limitProviders = Option.getOrUndefined(
     yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry),
   );
@@ -3492,6 +3513,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (["completed", "failed", "cancelled", "interrupted"].includes(task.status)) return true;
     // The linked task's follower withdraws its wake when the request closes there.
     if (childThreadId === null) return task.remoteChild === undefined;
+    if (messageId.startsWith("message:stuck-work:")) {
+      const standstill = yield* botStandstill(childThreadId);
+      return (
+        standstill === undefined ||
+        messageId !== `message:${standstillNoticeKey(task.id, standstill.run.id)}`
+      );
+    }
     const child = yield* projectionStore
       .getThreadRecords(childThreadId, ["runtimeRequests"], { runtimeRequestStatuses: ["pending"] })
       .pipe(
@@ -3763,6 +3791,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         failedRun && failedRunId !== undefined && failedRun.id === failedRunId
           ? latestRootProviderFailure(failedRun, projection.turnItems)?.class
           : undefined;
+      // The stall retry goes first; its end starts the queue.
+      if (
+        failedRun?.status === "failed" &&
+        failedRun.id === failedRunId &&
+        (yield* awaitsRestartContinuation(failedRun))
+      )
+        return;
       // The run that just ended may be a removed waiting message, not the failed setup.
       const worktreeMissing = worktreeSetupBlocksQueue(projection);
       const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
@@ -5309,6 +5344,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: `Delegated task ${command.taskId} is not an app-owned task of thread ${command.parentThreadId}.`,
       });
     }
+    // The parent read that its task stands still, not a result, which still has to reach it.
+    if (
+      command.type === "delegated_task.completion-delivery.acknowledge" &&
+      task.result === null &&
+      task.childThreadId !== null &&
+      task.remoteChild === undefined &&
+      (yield* botIncident(task.childThreadId)) !== undefined
+    )
+      return;
     // Resolving a shared answer ends this task's eligibility to take over a
     // cancelled wake. Keep it disposed so it cannot become a second owner.
     const resolution =
@@ -10293,13 +10337,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     if (command.manualContinuationOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.manualContinuationOfRunId);
-      const failure = latestRootProviderFailure(source ?? null, projection.turnItems);
       if (
         command.dispatchMode.type !== "start_immediately" ||
         source === undefined ||
-        (source.status !== "interrupted" &&
-          failure?.class !== "usage_limit" &&
-          failure?.code !== WORKSPACE_MISSING_ERROR_CODE) ||
+        (source.status !== "interrupted" && source.status !== "failed") ||
         latestExecutedRun(projection.runs)?.id !== source.id ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
@@ -10409,7 +10450,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !source ||
         !(
           isRestartContinuationSource(source, projection.providerTurns) ||
-          continuationFailedBeforePrompt(source, projection.providerTurns)
+          continuationFailedBeforePrompt(source, projection.providerTurns) ||
+          mayRetryStalledRun(source, projection.turnItems)
         ) ||
         projection.thread.providerInstanceId !== source.providerInstanceId ||
         projection.runs.some(
@@ -10432,7 +10474,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           },
           source,
           now,
-          isRestartNoteSource(source, projection.providerTurns),
+          source.status === "failed" || isRestartNoteSource(source, projection.providerTurns),
         ) !== undefined ||
         (yield* stopReachedRun(command, command.threadId, source.id)) ||
         (yield* stopReachedRun(
@@ -10539,6 +10581,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // spawned the work, which delegatedTaskRuns traces through its delivery message.
     const taskSourceRunId =
       command.restartContinuationOfRunId ??
+      command.usageLimitContinuationOfRunId ??
+      command.manualContinuationOfRunId ??
       (command.delegatedCompletion === undefined ? command.steerFollowUpOfRunId : undefined);
     const taskSourceRun = projection.runs.find((run) =>
       taskSourceRunId === undefined
@@ -10878,6 +10922,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const freshContext = command.freshContext === true;
     // A result is asked of one whole turn, so a send that declares one never joins a running turn.
     // A run that continues one cut short still owes that run's result.
+    const automaticSource = projection.runs.find(
+      (run) =>
+        run.id === (command.restartContinuationOfRunId ?? command.usageLimitContinuationOfRunId),
+    );
+    const stallRetryOfRunId =
+      automaticSource !== undefined && mayRetryStalledRun(automaticSource, projection.turnItems)
+        ? automaticSource.id
+        : automaticSource?.stallRetryOfRunId;
+    const stallRetry = stallRetryOfRunId === undefined ? {} : { stallRetryOfRunId };
     const limitContinuation =
       command.usageLimitContinuationOfRunId === undefined
         ? {}
@@ -11146,9 +11199,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? undefined
         : projection.runs.find((source) => source.id === command.usageLimitContinuationOfRunId)
             ?.recoveredCommandWakes;
+    const resumed = projection.runs.find((run) => run.id === command.manualContinuationOfRunId);
+    const resumedFailure = latestRootProviderFailure(resumed ?? null, projection.turnItems);
     const dispatchText =
       command.manualContinuationOfRunId !== undefined
-        ? ""
+        ? // A limit or a missing workspace stopped the turn from outside, so it can go on natively.
+          resumed?.status !== "failed" ||
+          resumedFailure?.class === "usage_limit" ||
+          resumedFailure?.code === WORKSPACE_MISSING_ERROR_CODE
+          ? ""
+          : RETRY_PROMPT
         : delegatedCompletion === undefined
           ? recoveredWakes
             ? [command.text, ...recoveredWakes].join("\n\n")
@@ -11616,6 +11676,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? {}
           : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
         ...limitContinuation,
+        ...stallRetry,
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...(freshContext ? { freshContext: true } : {}),
         ...output,
@@ -12058,6 +12119,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? {}
           : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
         ...limitContinuation,
+        ...stallRetry,
         ...(dispatchMode.type === "defer_start" && dispatchMode.workspaceStrategy !== undefined
           ? { workspacePreparation: dispatchMode.workspaceStrategy }
           : {}),
@@ -12956,6 +13018,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? {}
         : { manualContinuationOfRunId: command.manualContinuationOfRunId }),
       ...limitContinuation,
+      ...stallRetry,
       ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
       ...wakeWorkStartedAt(projection, command),
       ...output,
@@ -15317,6 +15380,49 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // A turn's end is written outside this lock, so the commit keeps that run's latest state.
     return runId ?? undefined;
   });
+
+  const dispatchRemoteReachability = Effect.fn("orchestrationV2.dispatch.remoteReachability")(
+    function* (
+      command: Extract<
+        OrchestrationV2InternalCommand,
+        { readonly type: "delegated_task.remote.reachability" }
+      >,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    ) {
+      const { subagents } = yield* projectionStore
+        .getThreadRecords(command.parentThreadId, ["subagents"], { subagentIds: [command.taskId] })
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
+          ),
+        );
+      const task = subagents.find((candidate) => candidate.id === command.taskId);
+      if (task?.remoteChild === undefined || task.result !== null) return;
+      const now = yield* DateTime.now;
+      const { unreachableSince: _previous, ...remoteChild } = task.remoteChild;
+      yield* emit(
+        events,
+        command,
+      )({
+        type: "subagent.updated",
+        threadId: command.parentThreadId,
+        ...(task.runId === null ? {} : { runId: task.runId }),
+        nodeId: task.id,
+        driver: task.driver,
+        occurredAt: now,
+        payload: {
+          ...task,
+          remoteChild: {
+            ...remoteChild,
+            ...(command.unreachableSince === null
+              ? {}
+              : { unreachableSince: command.unreachableSince }),
+          },
+          updatedAt: now,
+        },
+      });
+    },
+  );
 
   /** Runs a pending remote task: the queued run there that carries it started. */
   const dispatchRemoteDelegatedTaskStart = Effect.fn(
@@ -18997,8 +19103,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // A resumed queue can have a lower ordinal than a pending continuation source.
       // Stop must reach those sources even when interrupting the resumed run succeeds.
       if (
-        ((run.status === "cancelled" ||
-          (run.status === "failed" && run.restartContinuationOfRunId !== undefined)) &&
+        ((run.status === "cancelled" || run.status === "failed") &&
           (yield* awaitsRestartContinuation(run).pipe(mapDispatchError(input.command)))) ||
         (yield* awaitsRecoveredQuestion(thread.id, run).pipe(mapDispatchError(input.command)))
       ) {
@@ -21732,6 +21837,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ["turnItems", "providerSessions"],
       { turnItemTypes: ["error"], turnItemRunIds: [run.id] },
     );
+    // Whoever stopped the limited work gave up on it.
+    if (yield* projectionStore.hasRunInterruptRequest(thread.id, run.id)) return false;
     // A later session error replaces the limit, and the recovery worker skips the thread then.
     const session = providerSessions
       .filter((candidate) => candidate.providerInstanceId === thread.providerInstanceId)
@@ -21762,6 +21869,139 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       autoResumeEnabled: settings.autoResumeLimitedThreads,
       nowMs: DateTime.toEpochMillis(now),
     });
+  });
+
+  /** The bot whose work this thread does, unless someone closed a thread it works for. */
+  const owningBotId = Effect.fnUntraced(function* (thread: OrchestrationV2AppThread) {
+    let current = thread;
+    while (
+      current.settledOverride !== "settled" &&
+      current.archivedAt === null &&
+      current.deletedAt === null
+    ) {
+      const botId = current.bot?.botId ?? current.delegatedFrom?.botId;
+      if (botId !== undefined) return botId;
+      const { parentThreadId, relationshipToParent } = current.lineage;
+      if (relationshipToParent !== "subagent" || parentThreadId === null) return undefined;
+      current = yield* projectionStore.getThread(parentThreadId);
+    }
+    return undefined;
+  });
+
+  const botIncidentOf = Effect.fnUntraced(function* (
+    thread: OrchestrationV2AppThread,
+    run: OrchestrationV2Run | null | undefined,
+  ) {
+    if (
+      !ownerCardsAvailable ||
+      run?.status !== "failed" ||
+      !isBotTask(thread) ||
+      thread.lineage.workflowStep === true ||
+      thread.workflowRun !== undefined ||
+      thread.handoff?.state === "departed"
+    )
+      return undefined;
+    const botId = yield* owningBotId(thread);
+    if (botId === undefined) return undefined;
+    const { parentThreadId, relationshipToParent } = thread.lineage;
+    let task: BotStandstill["task"];
+    if (relationshipToParent === "subagent" && parentThreadId !== null) {
+      const taskId = run.delegatedTaskId ?? originalTaskId(thread);
+      const { subagents } = yield* projectionStore.getThreadRecords(parentThreadId, ["subagents"], {
+        subagentChildThreadIds: [thread.id],
+      });
+      const open = subagents.find(
+        (candidate) =>
+          candidate.id === taskId &&
+          candidate.origin === "app_owned" &&
+          candidate.result === null &&
+          candidate.cancelledRunId === undefined,
+      );
+      // Nobody waits for work whose task was cancelled or already reported.
+      if (open === undefined) return undefined;
+      task = { parentThreadId, taskId: open.id };
+    }
+    // Whoever pressed Stop on it gave up on it, so there is nothing left to ask.
+    if (yield* projectionStore.hasRunInterruptRequest(thread.id, run.id)) return undefined;
+    const { turnItems, runtimeRequests, subagents } = yield* projectionStore.getThreadRecords(
+      thread.id,
+      ["turnItems", "runtimeRequests", "subagents"],
+      {
+        turnItemTypes: ["error"],
+        turnItemRunIds: [run.id],
+        runtimeRequestStatuses: ["pending"],
+        omitSettledSubagents: true,
+      },
+    );
+    const failure = latestRootProviderFailure(run, turnItems);
+    return {
+      // The question already waits for its answer; background work and task results wake the thread.
+      held:
+        runtimeRequests.length > 0 ||
+        // A limited thread stands still until the reset, whatever its tasks report.
+        (failure?.class !== "usage_limit" &&
+          subagents.some(
+            (child) =>
+              child.origin === "app_owned" &&
+              child.result === null &&
+              child.completionDelivery?.state !== "disposed" &&
+              isOrchestrationV2WorkActive(child.status),
+          )) ||
+        failure?.code === ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE ||
+        (yield* awaitsRestartContinuation(run)),
+      botId,
+      thread,
+      run,
+      failure,
+      resumes: failure?.class === "usage_limit" && (yield* childAwaitsLimitResume(thread, run)),
+      task,
+    } satisfies BotIncident;
+  });
+  const unlessHeld = (incident: BotIncident | undefined): BotStandstill | undefined =>
+    incident?.held === true ? undefined : incident;
+  const botStandstillOf = (...input: Parameters<typeof botIncidentOf>) =>
+    Effect.map(botIncidentOf(...input), unlessHeld);
+
+  /** Whether a child's failed run is no result yet: its limit resets, or its owner has a card. */
+  const childStandsStill = Effect.fnUntraced(function* (
+    thread: OrchestrationV2AppThread,
+    run: OrchestrationV2Run | undefined,
+  ) {
+    return (
+      (yield* childAwaitsLimitResume(thread, run)) ||
+      (yield* botStandstillOf(thread, run)) !== undefined
+    );
+  });
+
+  const botIncident = Effect.fn("Orchestrator.botIncident")(
+    function* (threadId: ThreadId) {
+      if (!ownerCardsAvailable) return undefined;
+      const { thread, runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
+      return yield* botIncidentOf(thread, latestExecutedRun(runs));
+    },
+    (effect, threadId) =>
+      effect.pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))),
+  );
+  const botStandstill = (threadId: ThreadId) => Effect.map(botIncident(threadId), unlessHeld);
+
+  /** Whether this thread, or a task it delegated here, stands still for its bot's owner. */
+  const awaitsBotOwner = Effect.fnUntraced(function* (
+    thread: OrchestrationV2AppThread,
+    run: OrchestrationV2Run | null,
+  ) {
+    if (!ownerCardsAvailable || !isBotTask(thread)) return false;
+    if ((yield* botIncidentOf(thread, run)) !== undefined) return true;
+    const { subagents } = yield* projectionStore.getThreadRecords(thread.id, ["subagents"]);
+    for (const task of subagents)
+      if (
+        task.origin === "app_owned" &&
+        task.result === null &&
+        task.childThreadId !== null &&
+        task.remoteChild === undefined &&
+        (yield* botIncident(task.childThreadId)) !== undefined
+      )
+        return true;
+    return false;
   });
 
   /** Whether usage-limit recovery is armed for the thread's limited run, or its next sweep arms it. */
@@ -21836,14 +22076,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       },
     );
     const cancelAwaitsWork = progress.state === "working" && !progress.onlyAwaitsUserRun;
-    const awaitsLimitResume =
+    const standsStill =
       progress.state === "result_available" &&
       openTasks.some((task) => task.cancelledRunId === undefined) &&
-      (yield* childAwaitsLimitResume(child.thread, progress.resultRun));
+      (yield* childStandsStill(child.thread, progress.resultRun));
     for (const task of openTasks) {
       // A cancelled task does not wait for the work its cancel is stopping.
       const cancelled = task.cancelledRunId !== undefined;
-      if (!cancelled && awaitsLimitResume) continue;
+      if (!cancelled && standsStill) continue;
       // Nor does one its parent stopped wait for a message only the user can release.
       const stoppedWithParent =
         progress.onlyAwaitsUserRun && task.completionDelivery?.state === "disposed";
@@ -22539,6 +22779,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }
           }
         }
+        // Settling would close the owner's card, or end the standstill before it was posted.
+        if (yield* awaitsBotOwner(thread, latest).pipe(mapDispatchError(command))) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "The thread is waiting for its bot's owner.",
+          });
+        }
         // The completion reaction starts or holds the queue just after a run ends; settling
         // first would cancel an automatic wake it was about to start.
         const endedAt = latest?.completedAt;
@@ -23152,6 +23400,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "delegated_task.remote.start":
         yield* dispatchRemoteDelegatedTaskStart(command, events);
         break;
+      case "delegated_task.remote.reachability":
+        yield* dispatchRemoteReachability(command, events);
+        break;
       case "delegated_task.remote.stop":
         yield* dispatchRemoteDelegatedTaskStop(command, events);
         break;
@@ -23371,7 +23622,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           planned.events.length > 0 ||
           // A pending restart may already have a stop marker from another command.
           pendingRestartStop !== undefined ||
-          isUnobservedAcknowledgement(command) ||
+          // Reading a task that stands still observes no result.
+          command.type === "delegated_task.completion-delivery.acknowledge" ||
           command.type === "thread.background-work.settle" ||
           // A decision that is already recorded changes nothing.
           command.type === "thread.background-wait.set" ||
@@ -25031,6 +25283,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const progress = followUpRun === undefined ? progressAfterTurn(child) : undefined;
         const awaitingRun = followUpRun ?? progress?.resultRun;
         const unsettled =
+          (task !== undefined &&
+            (yield* childStandsStill(child.thread, awaitingRun).pipe(mapDispatchError(command)))) ||
           (awaitingRun !== undefined &&
             (followUpRun !== undefined || originalTaskId(child.thread) === input.taskId) &&
             (yield* awaitsRecoveredQuestion(
@@ -25109,6 +25363,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     cancelDelegatedTask,
     delegatedTaskResultPending,
     delegatedWaitState: readDelegatedWaitState,
+    owningBotId: Effect.fn("OrchestratorV2.owningBotId")(function (threadId) {
+      return projectionStore.getThread(threadId).pipe(
+        Effect.flatMap(owningBotId),
+        Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+      );
+    }),
+    botStandstill,
+    botIncident,
     interruptRunFollowingRestart,
     recoveredQuestionPending: Effect.fn("OrchestratorV2.recoveredQuestionPending")(
       function (threadId, run, pendingRuntimeRequests) {

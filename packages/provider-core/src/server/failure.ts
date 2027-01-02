@@ -11,6 +11,7 @@ import type {
 import {
   GoogleAccountVerificationUrl,
   ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE,
+  ORCHESTRATION_V2_PROVIDER_STALLED_CODE,
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderFailureClass,
   type OrchestrationV2ProviderRetry,
@@ -51,6 +52,19 @@ export class ContextHandoffTaskStatusError extends Schema.TaggedError<ContextHan
     return this.reason === "overflow"
       ? "The checkpoint could not include all active delegated tasks. Wait for some tasks to finish or stop them, then send a message to continue with the saved checkpoint."
       : "The checkpoint could not verify the current delegated tasks. Send a message to continue once task status is available. The checkpoint was saved.";
+  }
+}
+
+/** iglo.code gave up on a silent provider and ended the turn itself. */
+export class ProviderTurnStalledError extends Schema.TaggedError<ProviderTurnStalledError>()(
+  "ProviderTurnStalledError",
+  { phase: Schema.Literals(["start", "turn"]), minutes: Schema.Finite },
+) {
+  override get message() {
+    const time = `${this.minutes} ${this.minutes === 1 ? "minute" : "minutes"}`;
+    return this.phase === "start"
+      ? `The provider did not start this turn within ${time}, so iglo.code stopped it.`
+      : `The provider sent nothing for ${time}, so iglo.code stopped the turn.`;
   }
 }
 
@@ -184,6 +198,12 @@ function curatedCauseMessages(cause: unknown): {
             known: new ContextHandoffBackgroundWorkError().message,
             category: categoryMessage(),
             code: ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE,
+          };
+        case "ProviderTurnStalledError":
+          return {
+            known: stringField(cause, "message"),
+            category: categoryMessage(),
+            code: ORCHESTRATION_V2_PROVIDER_STALLED_CODE,
           };
         case "ClaudeBackgroundWorkBlocksQueryReplacementError":
         case "CursorBackgroundWorkBlocksRestartError":

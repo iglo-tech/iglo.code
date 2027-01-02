@@ -33,6 +33,14 @@ Choose **Snooze** in the card menu and pick a time, **Indefinitely** or **Custom
 
 Choose **Dismiss** to remove a card from the inbox. To restore it, open **Dismissed**, select the card and choose **Move back to Open**.
 
+## When work stops
+
+If a model stops responding, iglo.code stops that turn and tries once more on the same model. This happens in every thread, with or without a bot. A running command, a subagent or a question waiting for you never counts as stopped.
+
+If the second try fails too, the bot posts one **Blocker** card that says what stands still and since when. Choose **Retry** to continue on the same model, or **Choose another model**. iglo.code never switches models for you. Dismiss the card to end the work as it is, which also settles its thread.
+
+At a usage limit, the card says when the work resumes by itself. Another card appears if a linked machine that runs a bot's work stays unreachable for an hour. Cards close themselves when the work moves on.
+
 ## Manage bots
 
 Use the dashboard gear to edit or archive a bot. To restore it, expand **Archived** in **All Bots**, choose its name and select **Unarchive**.

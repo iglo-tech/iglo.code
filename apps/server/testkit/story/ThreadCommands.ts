@@ -13,6 +13,8 @@ import {
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
+  OrchestrationV2BotThread,
+  OrchestrationV2DelegatedFrom,
   OrchestrationV2Command,
   OrchestrationV2LinkedSender,
   OrchestrationV2Notification,
@@ -29,6 +31,7 @@ import type {
   RuntimeMode,
 } from "@t3tools/contracts/providerPolicy";
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
@@ -175,6 +178,9 @@ export const Thread = {
       readonly branch?: string;
       readonly worktreePath?: string;
       readonly captain?: boolean;
+      readonly bot?: OrchestrationV2BotThread;
+      /** A bot's task that a linked environment started here. */
+      readonly delegatedFrom?: OrchestrationV2DelegatedFrom;
       readonly importedNativeThread?: Extract<
         OrchestrationV2Command,
         { type: "thread.create" }
@@ -197,6 +203,14 @@ export const Thread = {
         branch: options.branch ?? null,
         worktreePath: options.worktreePath ?? null,
         ...(options.captain === undefined ? {} : { captain: options.captain }),
+        ...(options.bot === undefined ? {} : { bot: options.bot }),
+        ...(options.delegatedFrom === undefined
+          ? {}
+          : {
+              delegatedFrom: options.delegatedFrom,
+              linkOrigin: { sessionId: "link", label: "Laptop" },
+              botTask: true as const,
+            }),
         ...(options.importedNativeThread === undefined
           ? {}
           : { importedNativeThread: options.importedNativeThread }),
@@ -288,6 +302,83 @@ export const Thread = {
     threadId,
     build: (ctx, tid) =>
       Effect.succeed({ type: "thread.stop", commandId: ctx.nextCommandId("stop"), threadId: tid }),
+  }),
+
+  /** What `task_cancel` does to a delegated task. The runner's own dispatch replays the receipt. */
+  cancelTask: (parentThreadId: ThreadId, child: ThreadId): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `cancel the task of ${child}`,
+    threadId: parentThreadId,
+    peerId: child,
+    build: Effect.fn("Story.Thread.cancelTask")(function* (ctx, tid, childTid) {
+      const { subagents } = yield* projectionOf(ctx.orchestrator, tid);
+      const task = yield* orFail(
+        subagents.find((candidate) => candidate.childThreadId === childTid),
+        `Thread.cancelTask: ${tid} has no task for ${childTid}`,
+      );
+      const command = {
+        type: "thread.stop" as const,
+        commandId: ctx.nextCommandId("cancel-task"),
+        threadId: childTid,
+        stopDelegatedTasks: false,
+      };
+      yield* ctx.orchestrator
+        .cancelDelegatedTask({
+          parentThreadId: tid,
+          taskId: task.id,
+          command,
+          stopDescendants: () => Effect.void,
+        })
+        .pipe(Effect.mapError((cause) => new StepFailed({ message: cause.message })));
+      return command;
+    }),
+  }),
+
+  /** A message whose workspace still has to be prepared, and how that preparation ends. */
+  sendPreparing: (threadId: ThreadId, text: string): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `send ${quote(text)} while its workspace is prepared`,
+    threadId,
+    build: (ctx, tid) =>
+      Effect.succeed(
+        dispatchMessage(
+          ctx,
+          tid,
+          "send-preparing",
+          text,
+          { type: "defer_start", workspaceStrategy: { type: "root" } },
+          {},
+        ),
+      ),
+  }),
+
+  endPreparation: (threadId: ThreadId, outcome: "ready" | "failed"): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `workspace ${outcome}`,
+    threadId,
+    build: Effect.fn("Story.Thread.endPreparation")(function* (ctx, tid) {
+      const { runs } = yield* projectionOf(ctx.orchestrator, tid);
+      const run = yield* orFail(
+        runs.find((candidate) => candidate.status === "preparing"),
+        `Thread.endPreparation: ${tid} prepares no workspace`,
+      );
+      const scope = {
+        commandId: ctx.nextCommandId("end-preparation"),
+        threadId: tid,
+        runId: run.id,
+      };
+      return outcome === "ready"
+        ? { ...scope, type: "prepared-run.release" as const }
+        : {
+            ...scope,
+            type: "prepared-run.fail" as const,
+            failure: makeProviderFailure({
+              class: "validation_error",
+              message: "fatal: invalid reference",
+              retryable: false,
+            }),
+          };
+    }),
   }),
 
   stopSubagent: (parentThreadId: ThreadId, child: ThreadId): CommandBuilder => ({
@@ -616,6 +707,18 @@ export const Thread = {
           }),
     };
   },
+
+  /** What the follower of the thread's only linked task records about the machine that runs it. */
+  remoteReachability: (parentThreadId: ThreadId, answers: boolean): CommandBuilder =>
+    delegatedTaskCommand("remoteReachability", parentThreadId, 0, (ctx, projection, taskId) =>
+      Effect.map(DateTime.now, (now) => ({
+        type: "delegated_task.remote.reachability" as const,
+        commandId: ctx.nextCommandId("remote-reachability"),
+        parentThreadId: projection.thread.id,
+        taskId,
+        unreachableSince: answers ? null : DateTime.formatIso(now),
+      })),
+    ),
 
   completeRemoteDelegated: (
     parentThreadId: ThreadId,
@@ -1113,7 +1216,7 @@ export const Thread = {
 };
 
 function delegatedTaskCommand(
-  action: "acknowledge" | "dispose" | "completeRemote" | "wake-policy",
+  action: "acknowledge" | "dispose" | "completeRemote" | "remoteReachability" | "wake-policy",
   parentThreadId: ThreadId,
   child: ThreadId | number,
   build: (

@@ -140,6 +140,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 import { originalTaskId } from "../orchestration-v2/captain.ts";
+import { waitsForOwnerNotice } from "../orchestration-v2/stuckWork.ts";
 import * as ServerConfig from "../config.ts";
 import { withVisibleDel } from "../orchestration-v2/ContextHandoffDelivery.ts";
 import * as ContextHandoffService from "../orchestration-v2/ContextHandoffService.ts";
@@ -169,6 +170,7 @@ import {
   parentJoinedFollowup,
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
+import { resumeStuckRun } from "../bots/resumeStuckRun.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
@@ -187,6 +189,7 @@ import {
   callerThread,
   clientModeCeiling,
   linkedBotReplyTo,
+  linkedBotResume,
   linkedBotTask,
   type McpInvocationScope,
   type McpThreadInvocationScope,
@@ -2913,7 +2916,18 @@ const make = Effect.gen(function* () {
         },
         run,
       ).text;
-    const derivedResult = summaryRun === undefined ? task.result : resultText(summaryRun);
+    const standstill =
+      summaryRun?.status === "failed"
+        ? yield* threadManagement
+            .botStandstill(task.childThreadId)
+            .pipe(Effect.mapError(threadManagementFailure))
+        : undefined;
+    const derivedResult =
+      summaryRun === undefined
+        ? task.result
+        : standstill !== undefined && !standstill.resumes
+          ? waitsForOwnerNotice(task.id)
+          : resultText(summaryRun);
     const latestTerminalSummary =
       latestSummaryRun === undefined ? null : resultText(latestSummaryRun);
     const resultTransfers = childControls.contextTransfers.filter(
@@ -5395,6 +5409,28 @@ const make = Effect.gen(function* () {
       yield* assertTargetWithinLimits(limits, target.thread, scope.client);
       yield* assertSendableThread(target.thread, parent?.thread.id);
 
+      const resume = yield* linkedBotResume(scope);
+      if (resume !== undefined) {
+        const run = yield* resumeStuckRun(
+          input.threadId,
+          resume,
+          threadLaunch.retryPreparation,
+        ).pipe(
+          Effect.provideService(ThreadManagementService.ThreadManagementService, threadManagement),
+          Effect.provideService(SecureRandom.SecureRandom, random),
+          Effect.mapError((error) => failure("orchestration_error", errorMessage(error))),
+        );
+        if (run === null)
+          return yield* failure("run_not_found", "The thread has no run to continue.");
+        return {
+          threadId: input.threadId,
+          messageId: run.userMessageId,
+          runId: run.id,
+          status: run.status,
+          delivery: "started" as const,
+        };
+      }
+
       const mode = input.mode ?? "auto";
       const key = yield* requestKey(input.clientRequestId);
       const messageId = stableOperationMessageId({
@@ -5536,6 +5572,16 @@ const make = Effect.gen(function* () {
                 .pipe(Effect.mapError(threadManagementFailure))).turnItems,
             )?.code
           : undefined;
+      const standstill =
+        scope.client?.linked === true && !result.timedOut && result.run?.status === "failed"
+          ? yield* threadManagement
+              .botStandstill(input.threadId)
+              .pipe(
+                Effect.mapError(() =>
+                  failure("orchestration_error", "The thread could not be read."),
+                ),
+              )
+          : undefined;
       // A task's first run carries no task id; the child's untagged runs continue that task
       // until it has a result.
       const taskId =
@@ -5623,6 +5669,9 @@ const make = Effect.gen(function* () {
             }),
         ...(result.run?.output === undefined ? {} : { output: result.run.output.value }),
         ...(failureCode == null ? {} : { failureCode }),
+        ...(standstill === undefined || standstill.run.id !== (result.resultRun ?? result.run)?.id
+          ? {}
+          : { standsStillFor: standstill.resumes ? "usage_limit" : "owner" }),
         ...(yield* captainClaimFor(scope, input.threadId)),
       } satisfies OrchestratorMcpThreadWaitResult;
     }),
@@ -5661,6 +5710,12 @@ const make = Effect.gen(function* () {
             ),
           );
         const refused = yield* Ref.make<DispatchModeRefusal | undefined>(undefined);
+        // Its parent there gives up on failed work, so the owner has nothing left to decide.
+        const abandoned =
+          target.thread.delegatedFrom != null &&
+          (yield* threadManagement
+            .botStandstill(input.threadId)
+            .pipe(Effect.orElseSucceed(() => undefined))) !== undefined;
         const stopped = yield* Effect.gen(function* () {
           const stopped = yield* threadManagement.dispatch({
             type: "thread.stop",
@@ -5678,6 +5733,12 @@ const make = Effect.gen(function* () {
             reason,
             stoppedBy,
           });
+          if (abandoned)
+            yield* threadManagement.dispatch({
+              type: "thread.settle",
+              commandId: CommandId.make(`${commandId}:settle`),
+              threadId: input.threadId,
+            });
           return stopped;
         }).pipe(
           Effect.provideService(DispatchModeLimit, { ...limits, refused }),

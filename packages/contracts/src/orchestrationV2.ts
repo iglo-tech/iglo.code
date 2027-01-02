@@ -156,6 +156,8 @@ export const OrchestrationV2DelegatedFrom = Schema.Struct({
   title: Schema.String,
   /** Set when a captain there took over a thread that was the user's. Names that one takeover. */
   claimId: Schema.optional(TrimmedNonEmptyString),
+  /** The bot there whose work this is. Its owner hears when the work stands still. */
+  botId: Schema.optional(TrimmedNonEmptyString),
 });
 export type OrchestrationV2DelegatedFrom = typeof OrchestrationV2DelegatedFrom.Type;
 
@@ -1133,6 +1135,8 @@ export const ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE = "workspace_pr
 export const SKILL_REQUIRES_NEW_TURN_CODE = "skill_requires_new_turn";
 /** On a failed run or a rejected command: background work blocks it until the user presses Stop. */
 export const ORCHESTRATION_V2_BACKGROUND_WORK_RUNNING_CODE = "background_work_running";
+/** On a failed run: the provider went silent or never started the turn, so iglo.code stopped it. */
+export const ORCHESTRATION_V2_PROVIDER_STALLED_CODE = "provider_stalled";
 
 /** What a run returned as data: a value the server accepted against the run's `outputSchema`. */
 export const OrchestrationV2RunOutput = Schema.Struct({
@@ -1169,6 +1173,11 @@ export const OrchestrationV2Run = Schema.Struct({
   restartContinuationOfRunId: Schema.optional(RunId),
   manualContinuationOfRunId: Schema.optional(RunId),
   usageLimitContinuationOfRunId: Schema.optional(RunId),
+  /**
+   * The stalled run whose one automatic retry this is. Later automatic continuations keep it, so
+   * neither a server restart nor a usage limit earns the same incident a second retry.
+   */
+  stallRetryOfRunId: Schema.optional(RunId),
   /** The person explicitly scheduled this continuation, even if a workflow started its source. */
   manualLimitResume: Schema.optional(Schema.Literal(true)),
   delegatedTaskId: Schema.optional(NodeId),
@@ -1370,6 +1379,8 @@ export const OrchestrationV2RemoteTaskChild = Schema.Struct({
    * one owed, so each reaches the thread there once however often it is sent.
    */
   stopCount: Schema.optional(NonNegativeInt),
+  /** When that environment stopped answering, while it still does not. */
+  unreachableSince: Schema.optional(IsoDateTime),
 });
 export type OrchestrationV2RemoteTaskChild = typeof OrchestrationV2RemoteTaskChild.Type;
 
@@ -4816,6 +4827,14 @@ const OrchestrationV2InternalCommand = Schema.Union([
     commandId: CommandId,
     parentThreadId: ThreadId,
     taskId: NodeId,
+  }),
+  /** Records since when the environment that runs an open remote task does not answer. */
+  Schema.Struct({
+    type: Schema.Literal("delegated_task.remote.reachability"),
+    commandId: CommandId,
+    parentThreadId: ThreadId,
+    taskId: NodeId,
+    unreachableSince: Schema.NullOr(IsoDateTime),
   }),
   /**
    * Completes a delegated task that ran in a linked environment, with what its

@@ -228,6 +228,8 @@ export const ProviderAdapterEvent = Schema.Union([
     rateLimited: Schema.optional(Schema.Boolean),
     /** Native children can retry against a different upstream than their parent. */
     retryModel: Schema.optional(Schema.String),
+    /** The model still writes this tool's input, so nothing runs yet that could explain silence. */
+    inputStreaming: Schema.optional(Schema.Boolean),
     /** Persist recovered activity independently of a run subscription. */
     sessionScoped: Schema.optional(Schema.Boolean),
   }),

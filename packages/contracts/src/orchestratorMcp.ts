@@ -829,6 +829,11 @@ export const OrchestratorMcpThreadWaitResult = Schema.Struct({
   failureCode: Schema.optional(Schema.String),
   /** The takeover the thread is under now, or null. Only for linked environments. */
   captainClaimId: Schema.optional(Schema.NullOr(Schema.String)),
+  /**
+   * The failed run is not the last word: the bot's owner has a card for it, or it resumes when the
+   * usage limit resets. Only for linked environments, and missing from older peers.
+   */
+  standsStillFor: Schema.optional(Schema.Literals(["owner", "usage_limit"])),
 });
 export type OrchestratorMcpThreadWaitResult = typeof OrchestratorMcpThreadWaitResult.Type;
 
