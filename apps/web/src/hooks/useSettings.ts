@@ -71,7 +71,7 @@ import {
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { applySavedTheme, currentThemePreference, onThemeEdit, useTheme } from "./useTheme";
-import { type M, getMessages, useMessages, msg } from "gt-react";
+import { type M, getMessages, mSource, useMessages, msg } from "gt-react";
 import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import {
   environmentSession,
@@ -80,6 +80,7 @@ import {
   useEnvironmentScope,
 } from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { saveEnvironmentSettings } from "~/state/settingsWriter";
 
 const CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE = "[CLIENT_SETTINGS]";
 
@@ -678,12 +679,7 @@ function migrateModelPreferences(): void {
     const patch = modelPreferencesMigrationPatch(settings, clientSettingsSnapshot);
     if (!patch) continue;
     attemptedMigrationGenerations.set(environmentId, generation);
-    void runAtomCommand(
-      appAtomRegistry,
-      serverEnvironment.updateSettings,
-      { environmentId, input: { patch } },
-      { reportFailure: false },
-    );
+    void saveEnvironmentSettings(environmentId, patch, mSource);
   }
 }
 
@@ -757,7 +753,6 @@ export function useUpdateEnvironmentModelPreferences(environmentId: EnvironmentI
   const settings = useAtomValue(
     environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noEnvironmentSettingsAtom,
   );
-  const save = useAtomCommand(serverEnvironment.updateSettings, "model preferences update");
   return async (patch: ServerSettingsPatch) => {
     if (!environmentId || !settings) return;
     let prepared: ServerSettingsPatch;
@@ -771,7 +766,7 @@ export function useUpdateEnvironmentModelPreferences(environmentId: EnvironmentI
       });
       return;
     }
-    const result = await save({ environmentId, input: { patch: prepared } });
+    const result = await saveEnvironmentSettings(environmentId, prepared, m);
     if (AsyncResult.isFailure(result) && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       toastManager.add({
@@ -811,7 +806,6 @@ export function useEnvironmentModelFavorites(
     favoriteWrites.read,
     favoriteWrites.read,
   );
-  const send = useAtomCommand(serverEnvironment.updateSettings, "model preferences update");
   const toggle = async (provider: ProviderInstanceId, model: string) => {
     if (!environmentId) return;
     const settings = registry.get(settingsAtom);
@@ -845,7 +839,7 @@ export function useEnvironmentModelFavorites(
         ...modelPreferencesMigrationPatch(currentSettings, getClientSettings()),
         setModelFavorites: [{ provider, model, favorite }],
       },
-      send: (patch) => send({ environmentId, input: { patch } }),
+      send: (patch) => saveEnvironmentSettings(environmentId, patch, m),
     });
     if (failed && !isAtomCommandInterrupted(failed)) {
       const error = squashAtomCommandFailure(failed);
@@ -922,21 +916,17 @@ function deniedSettingsDescription(environmentLabel: string | null | undefined, 
 function useUpdateSettingsTarget(environmentId: EnvironmentId | null) {
   const m = useMessages();
   useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  const persist = useAtomCommand(serverEnvironment.updateSettings, {
-    label: "server settings update",
-    reportFailure: false,
-  });
   const { environments } = useEnvironments();
   const persistServerSettings = async (
-    request: Parameters<typeof persist>[0],
+    target: EnvironmentId,
+    patch: ServerSettingsPatch,
     onFailed?: () => void,
   ) => {
-    const result = await persist(request);
+    const result = await saveEnvironmentSettings(target, patch, m);
     if (result._tag === "Failure") onFailed?.();
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const label =
-        environments.find((environment) => environment.environmentId === request.environmentId)
-          ?.label ?? request.environmentId;
+        environments.find((environment) => environment.environmentId === target)?.label ?? target;
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
@@ -976,10 +966,7 @@ function useUpdateSettingsTarget(environmentId: EnvironmentId | null) {
     }
     if (Object.keys(serverPatch).length > 0 && canWriteServerPatch) {
       if (environmentId) {
-        void persistServerSettings(
-          { environmentId, input: { patch: serverPatch } },
-          options?.onFailed,
-        ).then((result) => {
+        void persistServerSettings(environmentId, serverPatch, options?.onFailed).then((result) => {
           if (result._tag === "Success") options?.onSaved?.();
         });
       } else {

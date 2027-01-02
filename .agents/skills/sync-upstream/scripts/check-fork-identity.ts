@@ -87,6 +87,11 @@ const ALLOW: [string, string, string][] = [
     "product name",
     "vocabulary fixture: a spoken brand with a digit (T 3 code) exercises term matching",
   ],
+  [
+    "apps/web/scripts/measure-startup.ts",
+    "env var T3_* read",
+    "maintainer script sharing the web regression's browser variable",
+  ],
   [".github/SECURITY.md", "product name", "upstream security reporting notice"],
   [
     "packages/shared/src/paletteSearch.test.ts",

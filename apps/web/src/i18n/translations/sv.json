@@ -13256,5 +13256,6 @@
   "07acdad3f6aafd2b": ["Den här kaptenen körs på ", ["source"], " och tråden finns på ", ["target"], ". För att köra trådar där behöver datorerna en länk med full åtkomst, som gäller åt båda hållen: varje agent på den ena kan då arbeta på den andra som du. Du kan ta bort den i Inställningar."],
   "5876a5055aedbd50": "Länka och flytta",
   "45bc45aa0ab0e41e": "Länka på ett annat sätt",
-  "801e92e1b7b3856b": ["Appen har ingen adress till ", ["target"], " som en annan dator kan nå."]
+  "801e92e1b7b3856b": ["Appen har ingen adress till ", ["target"], " som en annan dator kan nå."],
+  "d11061045c66dec5": "Välj en bokstav, siffra eller funktionstangent med Ctrl, Alt eller Super."
 }

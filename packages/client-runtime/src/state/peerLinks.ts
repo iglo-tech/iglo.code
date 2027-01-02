@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import type { PeerLinkSummary, PeerLinkThreadInput } from "@t3tools/contracts/peerLink";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -381,6 +382,19 @@ export const threadCanChangeProject = (
   thread.lineage.sideChat !== true &&
   thread.lineage.relationshipToParent !== "subagent" &&
   threadCanStartHandoff(thread.handoff);
+
+/**
+ * Which threads with a missing folder the host lets continue in No project. Side chats got this
+ * without a capability of their own. `scratchHandoffGzip` came just before, so a host without it,
+ * such as 0.1.18, refuses them, and every host that accepts them has it.
+ */
+export const scratchRecoverySupport = (
+  config: Pick<ServerConfig, "environment"> | null | undefined,
+): "none" | "except-side-chats" | "all" => {
+  const capabilities = config?.environment.capabilities;
+  if (capabilities?.threadWorkspaceMoves !== true) return "none";
+  return capabilities.scratchHandoffGzip === true ? "all" : "except-side-chats";
+};
 
 /**
  * The machine a move goes to: the user's pick while it can take the thread, never another in its

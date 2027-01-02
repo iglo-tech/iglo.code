@@ -136,11 +136,12 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PageEmptyState, PageEmptyTile, PageEmptyTiles } from "../PageEmptyState";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { resolvePastedPath } from "@t3tools/shared/path";
+import { insertLocalizedDigits } from "~/lib/localizedDigits";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
 import { readEnvironmentScope } from "~/state/session";
-import { isConnectedWithConfig } from "./scopedSettings";
+import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 import { SettingsScopeProvider, useSettingsScope } from "./SettingsScopeContext";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
@@ -1745,7 +1746,7 @@ function ScheduledTaskEditorForm({
   const { scope, connectedEnvironments: scopedEnvironments } = useSettingsScope();
   const { environments } = useEnvironments();
   const connectedEnvironments = task
-    ? environments.filter(isConnectedWithConfig)
+    ? environments.filter(supportsSharedSettingsSync)
     : scopedEnvironments;
   const navigate = useNavigate();
   const [openedTask] = useState(task);
@@ -2546,6 +2547,7 @@ function ScheduledTaskEditorForm({
                     max={MAX_WEBHOOK_DELIVERY_AGE_MINUTES}
                     placeholder={gt`Run every request`}
                     value={draft.maxDeliveryAgeMinutes}
+                    onBeforeInput={insertLocalizedDigits}
                     onChange={(event) =>
                       setDraft((current) => ({
                         ...current,
@@ -2602,6 +2604,7 @@ function ScheduledTaskEditorForm({
                     max={3600}
                     placeholder="120"
                     value={draft.coalesceWindowSeconds}
+                    onBeforeInput={insertLocalizedDigits}
                     onChange={(event) =>
                       setDraft((current) => ({
                         ...current,
@@ -2785,6 +2788,7 @@ function ScheduledTaskEditorForm({
                   step="any"
                   className="w-24"
                   value={draft.intervalMinutes}
+                  onBeforeInput={insertLocalizedDigits}
                   onChange={(event) =>
                     setDraft((current) => ({ ...current, intervalMinutes: event.target.value }))
                   }

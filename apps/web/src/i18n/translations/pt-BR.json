@@ -13466,5 +13466,6 @@
   "07acdad3f6aafd2b": ["Este capitão roda em ", ["source"], " e a thread está em ", ["target"], ". Para rodar threads lá, as máquinas precisam de um vínculo com acesso total, que funciona nos dois sentidos: cada agente em uma delas poderá trabalhar na outra em seu nome. Você pode removê-lo nas Configurações."],
   "5876a5055aedbd50": "Vincular e mover",
   "45bc45aa0ab0e41e": "Vincular de outro jeito",
-  "801e92e1b7b3856b": ["Este app não tem um endereço de ", ["target"], " que outra máquina consiga acessar."]
+  "801e92e1b7b3856b": ["Este app não tem um endereço de ", ["target"], " que outra máquina consiga acessar."],
+  "d11061045c66dec5": "Escolha uma letra, um número ou uma tecla de função com Ctrl, Alt ou Super."
 }

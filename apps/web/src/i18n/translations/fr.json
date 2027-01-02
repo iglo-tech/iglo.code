@@ -13575,5 +13575,6 @@
   ],
   "5876a5055aedbd50": "Associer et déplacer",
   "45bc45aa0ab0e41e": "Associer autrement",
-  "801e92e1b7b3856b": ["Cette app n’a aucune adresse pour ", ["target"], " qu’une autre machine puisse joindre."]
+  "801e92e1b7b3856b": ["Cette app n’a aucune adresse pour ", ["target"], " qu’une autre machine puisse joindre."],
+  "d11061045c66dec5": "Choisissez une lettre, un chiffre ou une touche de fonction avec Ctrl, Alt ou Super."
 }

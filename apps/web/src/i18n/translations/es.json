@@ -13533,5 +13533,6 @@
   ],
   "5876a5055aedbd50": "Vincular y mover",
   "45bc45aa0ab0e41e": "Vincular de otra forma",
-  "801e92e1b7b3856b": ["Esta app no tiene una dirección de ", ["target"], " a la que pueda llegar otra máquina."]
+  "801e92e1b7b3856b": ["Esta app no tiene una dirección de ", ["target"], " a la que pueda llegar otra máquina."],
+  "d11061045c66dec5": "Elige una letra, un número o una tecla de función con Ctrl, Alt o Super."
 }

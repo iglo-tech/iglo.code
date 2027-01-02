@@ -14368,5 +14368,6 @@
   "07acdad3f6aafd2b": ["Ten kapitan działa na ", ["source"], ", a wątek jest na ", ["target"], ". Aby uruchamiać tam wątki, komputery potrzebują powiązania z pełnym dostępem, które działa w obie strony: każdy agent na jednym z nich będzie mógł pracować na drugim w Twoim imieniu. Możesz je usunąć w Ustawieniach."],
   "5876a5055aedbd50": "Powiąż i przenieś",
   "45bc45aa0ab0e41e": "Powiąż inaczej",
-  "801e92e1b7b3856b": ["Ta aplikacja nie zna adresu ", ["target"], ", z którym może się połączyć inny komputer."]
+  "801e92e1b7b3856b": ["Ta aplikacja nie zna adresu ", ["target"], ", z którym może się połączyć inny komputer."],
+  "d11061045c66dec5": "Wybierz literę, cyfrę lub klawisz funkcyjny z Ctrl, Alt lub Super."
 }

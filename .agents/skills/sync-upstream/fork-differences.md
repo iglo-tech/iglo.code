@@ -405,6 +405,9 @@ current when an authorized change replaces a decision.
   Upstream's RPC frame batching (`rpcFrameSocket.ts`) extends `WebSocket` from `ws-rpc` here and is
   passed to the server in `rpcHttpServer.ts`. Upstream's `NodeWS` import is Bun's shim, and its
   `websocket` option in `server.ts` stays out.
+  Upstream's zstd socket frames (#68660, `socketFrameCodec.ts`) call the zlib stream's private
+  `_handle.writeSync` and `_writeState`. Bun 1.5 has both; recheck them on a Bun bump
+  (`socketFrameCodec.test.ts` runs in Node, so prove it against a running server).
   Upstream's `NodePtyAdapter` and its node-pty tests stay pruned in `fork-scope.ts`; terminals
   spawn through `BunPtyAdapter`.
   Upstream's Node watcher `apps/server/scripts/dev.ts` (and its test) stays pruned in `fork-scope.ts`;

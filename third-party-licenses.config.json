@@ -146,6 +146,14 @@
     },
     {
       "bundles": ["web"],
+      "license": "BSD-3-Clause",
+      "name": "Zstandard decoder",
+      "version": "1.5.7",
+      "noticeFile": "apps/web/src/connection/zstd/LICENSE",
+      "sourceUrl": "https://github.com/facebook/zstd/tree/v1.5.7"
+    },
+    {
+      "bundles": ["web"],
       "license": "MIT",
       "name": "micromark-extension-llm-math",
       "version": "3.1.0",

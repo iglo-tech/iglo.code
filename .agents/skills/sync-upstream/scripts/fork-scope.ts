@@ -81,6 +81,8 @@ export const REMOVED_PATHS = [
   ".github/scripts/set-release-version.*",
   ".github/scripts/workflow-credentials.test.*",
   "apps/web/scripts/verify-eager-chunks.ts",
+  // Rebuilds the zstd decoder from sources in the removed mobile app; the built wasm stays.
+  "apps/web/scripts/build-zstd-wasm.sh",
   "scripts/build-npm-launcher.*",
   "scripts/npm-launcher",
   "scripts/install.ps1",
