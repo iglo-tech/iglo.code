@@ -42,6 +42,8 @@ boundary tests. Use PascalCase for shared fixtures and suites.
 - [Wire and SQL benchmarks](../../apps/server/benchmarks) gate transfer budgets. This fork has no check CI, so run
   `vp run report:wire run --out /tmp/wire.json` locally.
 
+Seed file databases with `layerFixtureDatabase` (`persistence/testkit/fixtureDatabase.ts`), not a raw `NodeSqliteClient.layer`. SQLite's defaults fsync every commit, and replaying the migrations is one commit each, so on a slow or busy disk a raw fixture waits up to 30 seconds. Keep the real settings where the test is about them.
+
 ## Waiting for work
 
 Commands commit before side effects finish. Drain [the effect worker](../../apps/server/src/orchestration-v2/EffectWorker.ts)

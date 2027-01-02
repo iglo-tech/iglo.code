@@ -69,6 +69,11 @@ jobs=$(( cores / 2 < mem_gib / 6 ? cores / 2 : mem_gib / 6 ))
 
 summary=()
 failed=0
+record() { # name status seconds
+  local outcome=pass
+  [ "$2" -eq 0 ] || { outcome=FAIL; failed=1; }
+  summary+=("  $outcome  $1  ${3}s")
+}
 step() {
   local name=$1
   shift
@@ -76,29 +81,56 @@ step() {
   echo "> verify: $name"
   local started=$SECONDS
   "$@"
-  local status=$?
-  local outcome=pass
-  [ "$status" -eq 0 ] || { outcome=FAIL; failed=1; }
-  summary+=("  $outcome  $name  $((SECONDS - started))s")
+  record "$name" $? $((SECONDS - started))
 }
 
-step check vp run check
-step i18n vp run i18n:check
-step knip vp run knip:check
+# Side steps run together, at most $jobs at once, and print their output when all have ended.
+side_names=()
+side() {
+  local index=${#side_names[@]}
+  side_names+=("$1")
+  shift
+  # Polled: the bash 3.2 that macOS ships has no `wait -n`.
+  while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do sleep 0.2; done
+  (
+    started=$SECONDS
+    "$@" >"$VERIFY_TMPDIR/side-$index.log" 2>&1
+    echo "$? $((SECONDS - started))" >"$VERIFY_TMPDIR/side-$index.status"
+  ) &
+}
+finish_sides() {
+  wait
+  local index status seconds
+  for index in "${!side_names[@]}"; do
+    # A step killed before it could report has failed.
+    status=1 seconds=0
+    read -r status seconds 2>/dev/null <"$VERIFY_TMPDIR/side-$index.status"
+    echo
+    echo "> verify: ${side_names[$index]}"
+    cat "$VERIFY_TMPDIR/side-$index.log"
+    record "${side_names[$index]}" "$status" "$seconds"
+  done
+}
+
+# The tests run alone: they use every core, and a busy machine stretches their waits.
+side check vp run check
+side build vp run --filter t3 build
+side knip vp run knip:check
+side i18n vp run i18n:check
 for dir in apps/server packages/issue-tracker-linear packages/source-control-github; do
-  step "graphql ($dir)" vp run --filter "./$dir" generate --check
+  side "graphql ($dir)" vp run --filter "./$dir" generate --check
 done
-step test vp test run
 # Vitest skips these: .github/scripts tests use node:test and .agents helpers use bun:test.
 node_tests=$(find .github/scripts -name '*.test.*' 2>/dev/null)
 if [ -n "$node_tests" ]; then
   # shellcheck disable=SC2086 # repo paths contain no spaces
-  step "node --test" vp exec node --test $node_tests
+  side "node --test" vp exec node --test $node_tests
 fi
-step "bun test" vp exec bun test ./.agents
-step build vp run --filter t3 build
+side "bun test" vp exec bun test ./.agents
+finish_sides
+step test vp test run
 
 echo
-echo "verify --full summary"
+echo "verify --full summary (${SECONDS}s)"
 printf '%s\n' "${summary[@]}"
 exit "$failed"
