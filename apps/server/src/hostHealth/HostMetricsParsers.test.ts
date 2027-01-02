@@ -228,7 +228,11 @@ describe("macOS tools", () => {
       "Pages inactive:                           20000.",
       "Pages speculative:                         5000.",
     ].join("\n");
-    assert.strictEqual(parseDarwinVmStat(vmStat), 35_000 * 16_384);
+    assert.deepStrictEqual(parseDarwinVmStat(vmStat), { availableBytes: 35_000 * 16_384 });
+    assert.deepStrictEqual(
+      parseDarwinVmStat(`${vmStat}\nPages occupied by compressor:              3000.`),
+      { availableBytes: 35_000 * 16_384, compressedBytes: 3000 * 16_384 },
+    );
   });
 
   it("reads swap usage in its own units", () => {

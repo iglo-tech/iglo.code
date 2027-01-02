@@ -384,6 +384,7 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
           let zram: { readonly zramTotalBytes: number; readonly zramUsedBytes: number } | null =
             null;
           let zswapUsedBytes: number | undefined;
+          let compressedBytes: number | undefined;
 
           if (platform === "linux") {
             const [meminfoText, zramStats, zswapEnabled] = yield* Effect.all([
@@ -405,7 +406,11 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
               runCommand("/usr/bin/vm_stat", []),
               runCommand("/usr/sbin/sysctl", ["vm.swapusage"]),
             ]);
-            availableBytes = parseDarwinVmStat(vmStatOut) ?? availableBytes;
+            const parsedVmStat = parseDarwinVmStat(vmStatOut);
+            if (parsedVmStat) {
+              availableBytes = parsedVmStat.availableBytes;
+              compressedBytes = parsedVmStat.compressedBytes;
+            }
             const parsedSwap = parseDarwinSwapUsage(swapOut);
             if (parsedSwap) {
               swapTotalBytes = parsedSwap.swapTotalBytes;
@@ -422,6 +427,7 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
             swapUsedBytes: Math.max(0, Math.round(swapUsedBytes)),
             ...(zram !== null ? zram : {}),
             ...(zswapUsedBytes === undefined ? {} : { zswapUsedBytes }),
+            ...(compressedBytes === undefined ? {} : { compressedBytes }),
           };
         }),
         platform === "linux"

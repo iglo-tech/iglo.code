@@ -318,12 +318,16 @@ function MemoryCard({ snapshot, charts }: CardProps) {
           label={gt`Swap`}
           value={memory.swapTotalBytes > 0 ? formatBytes(memory.swapUsedBytes) : "–"}
         />
-        {memory.zramUsedBytes === undefined && memory.zswapUsedBytes !== undefined ? (
+        {memory.zswapUsedBytes === undefined ? null : (
           <HealthCard.Stat label="zswap" value={formatBytes(memory.zswapUsedBytes)} />
-        ) : (
+        )}
+        {memory.zramUsedBytes === undefined ? null : (
+          <HealthCard.Stat label="zram" value={formatBytes(memory.zramUsedBytes)} />
+        )}
+        {memory.compressedBytes === undefined ? null : (
           <HealthCard.Stat
-            label="zram"
-            value={memory.zramUsedBytes === undefined ? "–" : formatBytes(memory.zramUsedBytes)}
+            label={gt({ context: "RAM holding compressed memory" })`Compressed`}
+            value={formatBytes(memory.compressedBytes)}
           />
         )}
       </HealthCard.Stats>
