@@ -306,7 +306,7 @@ const STARTUP_JS_BUDGETS = [
   { entry: /\/routes\/_chat\.tsx\?tsr-split=component$/, screen: "Opening a chat", budget: 9_750 },
 ];
 
-function startupSizeBudgetPlugin(): Plugin {
+function startupSizeBudgetPlugin({ failBuild }: { failBuild: boolean }): Plugin {
   return {
     name: "t3code:startup-size-budget",
     apply: "build",
@@ -336,11 +336,11 @@ function startupSizeBudgetPlugin(): Plugin {
         if (files.size === 0) this.error(`No chunk matches ${String(entry)}; update its budget.`);
         const kilobytes = Math.round(size(files) / 1000);
         this.info(`${screen} loads ${kilobytes} kB of JavaScript in ${files.size} files.`);
-        if (kilobytes > budget) {
-          this.error(
-            `${screen} loads ${kilobytes} kB of JavaScript, over its ${budget} kB budget. Load what it does not need at once on demand.`,
-          );
-        }
+        if (kilobytes <= budget) continue;
+        const message = `${screen} loads ${kilobytes} kB of JavaScript, over its ${budget} kB budget. Load what it does not need at once on demand.`;
+        // A failed watch build leaves no files to serve, and this client still works.
+        if (failBuild) this.error(message);
+        this.warn(message);
       }
     },
   };
@@ -498,7 +498,7 @@ export default defineConfig(({ command, mode }) => {
       devCompressionPlugin(),
       devReadinessPlugin(),
       chunkCycleGuardPlugin(),
-      startupSizeBudgetPlugin(),
+      startupSizeBudgetPlugin({ failBuild: !builtDev }),
       dropUnreferencedAssetsPlugin(),
       wholeCjkFontsOnlyPlugin(),
       builtDev
