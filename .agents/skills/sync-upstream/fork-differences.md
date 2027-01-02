@@ -1380,7 +1380,8 @@ current when an authorized change replaces a decision.
   `memoryGb` is an estimate that only decides when it starts, and a warm job counts by
   its measured use. `MemoryHigh` on the slice (the memory budget) pushes all jobs to
   swap together so the server and agents keep their RAM. It is lifted once swap is
-  nearly full, because throttled jobs would stall without ever reaching the OOM killers. Default queue limits scale to the machine (CPU-count concurrency, 75% RAM,
+  nearly full, because throttled jobs would stall without ever reaching the OOM killers.
+  Host health reports `zswapUsedBytes` and the Fleet memory card shows it when there is no zram. Default queue limits scale to the machine (CPU-count concurrency, 75% RAM,
   100% CPUs) across all hosts (advisory when without cgroups), with bounded
   starvation-free backfilling and live host CPU/RAM headroom admission after a
   warmup window when budgets are automatic. Finished jobs wake their thread

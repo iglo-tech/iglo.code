@@ -21,6 +21,7 @@ export interface LinuxMeminfo {
   readonly availableBytes: number;
   readonly swapTotalBytes: number;
   readonly swapUsedBytes: number;
+  readonly zswapUsedBytes: number;
 }
 
 export interface IoByteCounters {
@@ -64,6 +65,7 @@ export function parseLinuxMeminfo(text: string): LinuxMeminfo | null {
     availableBytes: Math.min(totalBytes, Math.max(0, availableBytes)),
     swapTotalBytes: Math.max(0, swapTotalBytes),
     swapUsedBytes: Math.max(0, swapTotalBytes - swapFreeBytes),
+    zswapUsedBytes: readKiB("Zswap") ?? 0,
   };
 }
 

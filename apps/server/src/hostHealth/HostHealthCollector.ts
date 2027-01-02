@@ -383,11 +383,13 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
           let swapUsedBytes = 0;
           let zram: { readonly zramTotalBytes: number; readonly zramUsedBytes: number } | null =
             null;
+          let zswapUsedBytes: number | undefined;
 
           if (platform === "linux") {
-            const [meminfoText, zramStats] = yield* Effect.all([
+            const [meminfoText, zramStats, zswapEnabled] = yield* Effect.all([
               readFile("/proc/meminfo"),
               readLinuxZram(),
+              readFile("/sys/module/zswap/parameters/enabled"),
             ]);
             const parsed = parseLinuxMeminfo(meminfoText);
             if (parsed) {
@@ -395,6 +397,7 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
               availableBytes = parsed.availableBytes;
               swapTotalBytes = parsed.swapTotalBytes;
               swapUsedBytes = parsed.swapUsedBytes;
+              if (zswapEnabled.trim() === "Y") zswapUsedBytes = parsed.zswapUsedBytes;
             }
             zram = zramStats;
           } else if (platform === "darwin") {
@@ -418,6 +421,7 @@ const make = Effect.fn("HostHealthCollector.make")(function* () {
             swapTotalBytes: Math.max(0, Math.round(swapTotalBytes)),
             swapUsedBytes: Math.max(0, Math.round(swapUsedBytes)),
             ...(zram !== null ? zram : {}),
+            ...(zswapUsedBytes === undefined ? {} : { zswapUsedBytes }),
           };
         }),
         platform === "linux"

@@ -306,8 +306,8 @@ describe("admission", () => {
 });
 
 it("counts a job's RAM and swap but not its page cache", () => {
-  const stat = "anon 300\ninactive_file 400\nactive_file 200\nslab_reclaimable 50\n";
-  expect(usedCgroupMemory("1000\n", "70\n", stat)).toBe(420);
+  const stat = "anon 300\ninactive_file 400\nactive_file 200\nslab_reclaimable 50\nzswap 20\n";
+  expect(usedCgroupMemory("1000\n", "70\n", stat)).toBe(400);
 });
 
 describe("systemd scope properties", () => {
