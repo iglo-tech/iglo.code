@@ -943,6 +943,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       Effect.gen(function* () {
         const limits: ServerProviderUsageLimits = {
           checkedAt: "2026-10-09T12:00:00.000Z",
+          credentialFingerprint: "account",
           windows: [
             {
               id: "3p-weekly",

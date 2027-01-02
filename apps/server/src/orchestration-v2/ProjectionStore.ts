@@ -9527,7 +9527,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           const keys = yield* sql<{ readonly rowid: number; readonly bytes: number }>`
             SELECT rowid, octet_length(payload_json) AS bytes
             FROM orchestration_v2_projection_turn_items
-              ${mode === "turn-start" && runIds !== undefined && !runIds.includes(null) ? sql`INDEXED BY orchestration_v2_projection_turn_items_fold_run_idx` : sql``}
+              ${mode !== "all" && runIds !== undefined && !runIds.includes(null) ? sql`INDEXED BY orchestration_v2_projection_turn_items_fold_run_idx` : sql``}
             WHERE thread_id = ${threadId} AND inline_work_output >= 0
               ${mode === "turn-start" || mode === "checkpoint" ? sql`AND ${eligible}` : sql``}
               ${runIds === undefined ? sql`` : turnItemRunIdsMatch(threadId, runIds)}
@@ -14770,6 +14770,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         SELECT 1 FROM orchestration_v2_projection_turn_items item
         WHERE item.thread_id = r.thread_id
           AND item.run_id = r.run_id
+          AND item.inline_work_output >= 0
           AND NOT (
             item.type IN ('error', 'checkpoint', 'handoff', 'compaction')
             OR (

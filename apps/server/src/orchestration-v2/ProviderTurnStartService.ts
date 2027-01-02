@@ -3831,6 +3831,8 @@ export const layer: Layer.Layer<
         }
         const auxiliaryFits =
           auxiliaryCheckpoint !== undefined &&
+          // Its summary already replaces the session, and recoveryRecords would keep only that one.
+          rewoundHandoff === undefined &&
           !(yield* hasPendingWork(providerThread)) &&
           checkpointDeliveryCost(auxiliaryCheckpoint.history) <=
             (yield* handoffContextForThread({ ...providerThread, nativeThreadRef: null }).budget);
@@ -3838,7 +3840,7 @@ export const layer: Layer.Layer<
           yield* Effect.logInfo("Thread checkpoint fallback", {
             threadId,
             runId,
-            reason: "pending-native-work-or-handoff-budget",
+            reason: "pending-native-work-or-handoff",
           });
           return RETRY_WITHOUT_CHECKPOINT;
         }

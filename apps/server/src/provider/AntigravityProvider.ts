@@ -466,11 +466,12 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       usageLimits.stale === undefined &&
       auth.email === published.auth.email
     ) {
-      const { checkedAt, windows } = usageLimits;
+      const { checkedAt, windows, credentialFingerprint } = usageLimits;
       yield* managed.applyUsageLimits({
         checkedAt,
         windows,
         complete: true,
+        credentialFingerprint,
         keepAuthLabel: true,
       });
     }
