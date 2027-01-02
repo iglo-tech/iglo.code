@@ -89,6 +89,7 @@ const reaches = (
 /** Whether a captain can take this thread over. The server checks the same rules. */
 const canMoveToCaptain = (thread: MovableThread) =>
   thread.captain == null &&
+  !isBotTask(thread) &&
   isListedThreadLineage(thread.lineage) &&
   thread.delegatedFrom == null &&
   thread.workflowRun == null &&

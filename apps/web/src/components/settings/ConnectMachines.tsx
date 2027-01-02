@@ -93,7 +93,7 @@ export function ConnectMachinesDialog({
   readonly preset?: ReadonlyArray<EnvironmentId>;
   /** Lists only the `preset` machines: they were picked for this link, not as a suggestion. */
   readonly presetOnly?: boolean;
-  /** The one machine a pasted link must be from: the dialog was opened to connect it. */
+  /** The machine the dialog was opened to connect: a pasted link must be from it, and a link it already has can be replaced. */
   readonly expectedEnvironmentId?: EnvironmentId;
 }) {
   const gt = useGT();
@@ -135,7 +135,7 @@ export function ConnectMachinesDialog({
     label: "connect machines",
     ...quiet,
   });
-  const candidates = linkBatchCandidates(machines, writable, linksState);
+  const candidates = linkBatchCandidates(machines, writable, linksState, expectedEnvironmentId);
   const selectable = candidates.flatMap(({ machine, blocked }) =>
     blocked === null && outcomes.get(machine.environmentId)?.kind !== "linked" ? [machine] : [],
   );

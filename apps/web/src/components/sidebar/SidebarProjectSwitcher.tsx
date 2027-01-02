@@ -21,6 +21,7 @@ import {
   useSnoozeWakeClock,
 } from "../Sidebar.logic";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
+import { ProjectOfflineLabel } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { SidebarTrigger } from "../ui/sidebar";
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -481,6 +482,7 @@ function SidebarProjectRailItem({
                   {project.remoteEnvironmentLabels.join(", ")}
                 </span>
               ) : null}
+              {project.offline ? <ProjectOfflineLabel /> : null}
             </div>
             <span className="text-2xs text-muted-foreground">
               {project.pinned ? `${gt`Pinned`} • ` : ""}
@@ -549,6 +551,7 @@ function SettledProjectsButton({
                   className="size-4 shrink-0"
                 />
                 <span className="min-w-0 truncate">{project.displayName}</span>
+                {project.offline ? <ProjectOfflineLabel /> : null}
               </MenuItem>
             ))}
           </MenuGroup>

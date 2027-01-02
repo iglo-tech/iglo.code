@@ -44,6 +44,14 @@ describe("linkBatchCandidates", () => {
       ["loopback", "no_address"],
     ]);
   });
+
+  it("offers to replace the link of the machine the user came for, and of no other", () => {
+    const machines = [machine("narrow", { linked: true }), machine("other", { linked: true })];
+    const writable = new Set([id("narrow"), id("other")]);
+    expect(
+      linkBatchCandidates(machines, writable, "loaded", id("narrow")).map(({ blocked }) => blocked),
+    ).toEqual([null, "linked"]);
+  });
 });
 
 describe("runLinkBatch", () => {

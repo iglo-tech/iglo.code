@@ -552,7 +552,7 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
         const manifest = NodeZlib.zstdCompressSync(
           JSON.stringify({
             sha256: yield* archiveHex(tar),
-            files: [["t3", dictionary.length]],
+            files: [["iglo.code", dictionary.length]],
             frames: frames.map(({ bytes, size }) => [0, dictionary.length, bytes.length, size]),
           } satisfies ReleasePatchManifest),
         );

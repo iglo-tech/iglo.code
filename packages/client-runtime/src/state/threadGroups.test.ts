@@ -97,6 +97,7 @@ it("offers a new captain only the threads under its group heading that it can ta
     member("snoozed", { snoozedUntil: "2026-04-11T00:00:00.000Z" }),
     member("remote", { environmentId: EnvironmentId.make("remote") }),
     member("captain", { captain: { promotedAt: now } }),
+    member("bot", { isBot: true }),
     member("elsewhere", { group: { id: "other", name: "Other" } }),
   ];
   const offered = (thread: EnvironmentThreadShell, ...claims: string[]) =>

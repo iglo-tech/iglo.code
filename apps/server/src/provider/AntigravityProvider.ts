@@ -456,11 +456,16 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     );
   });
   // The health check after a read can hang for 90 seconds, so publish the same account's limits now.
+  // A failed read only marks the old windows stale, which the health check publishes.
   const publishUsage = Effect.gen(function* () {
     const { auth, usageLimits } = (yield* SubscriptionRef.get(metadata)).draft;
     const managed = yield* Deferred.await(managedProvider);
     const published = yield* managed.getSnapshot;
-    if (usageLimits?.windows.length && auth.email === published.auth.email) {
+    if (
+      usageLimits?.windows.length &&
+      usageLimits.stale === undefined &&
+      auth.email === published.auth.email
+    ) {
       const { checkedAt, windows } = usageLimits;
       yield* managed.applyUsageLimits({
         checkedAt,
@@ -848,6 +853,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       // it would be replaced by the older one on the next session update.
       getSnapshot: Effect.zipWith(getSnapshot, managed.getSnapshot, (current, published) =>
         current.usageLimits?.windows.length &&
+        current.usageLimits.stale === undefined &&
         published.usageLimits?.windows.length &&
         current.auth.email === published.auth.email
           ? { ...current, usageLimits: published.usageLimits }

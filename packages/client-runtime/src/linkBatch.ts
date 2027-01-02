@@ -43,19 +43,21 @@ export interface LinkBatchCandidate {
 /**
  * `writable` holds the machines where this client's session may create pairing codes.
  * Until `links` has loaded, no machine's `linked` is known, and linking one that is
- * already linked would replace its working token, so none is offered.
+ * already linked would replace its working token, so none is offered. `relink` is the
+ * one machine whose link the user came to replace, such as one without full access.
  */
 export const linkBatchCandidates = (
   machines: ReadonlyArray<LinkableMachine>,
   writable: ReadonlySet<EnvironmentId>,
   links: LinkListState,
+  relink?: EnvironmentId,
 ): ReadonlyArray<LinkBatchCandidate> =>
   machines.map((machine) => ({
     machine,
     blocked:
       links !== "loaded"
         ? "links_unknown"
-        : machine.linked
+        : machine.linked && machine.environmentId !== relink
           ? "linked"
           : !machine.connected
             ? "not_connected"
