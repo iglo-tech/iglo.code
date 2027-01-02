@@ -20,9 +20,9 @@ import {
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import * as Schema from "effect/Schema";
 import { useLayoutEffect, useState } from "react";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { useClientSettings } from "../../hooks/useSettings";
+import { setSectionExpanded } from "../../sharedViewState";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
 import { useUiStateStore } from "../../uiStateStore";
@@ -184,11 +184,6 @@ function sidebarOutlines(
   return result;
 }
 
-const COLLAPSED_GROUPS_KEY = "t3code:sidebar:collapsed-groups";
-const CollapsedGroupIds = Schema.Array(Schema.String);
-const MAX_COLLAPSED_GROUPS = 200;
-const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
-
 /**
  * The sidebar's group outlines and the collapse state they depend on. This is a hook so that
  * its maps are frozen for the sidebar: a map built in the sidebar's render and read on both
@@ -205,23 +200,19 @@ export function useSidebarOutlines(input: {
   readonly loadedThreads: readonly Thread[];
 }) {
   const { routeKey, threadKeys } = input;
-  const [stored, setStored] = useLocalStorage(
-    COLLAPSED_GROUPS_KEY,
-    NO_COLLAPSED_GROUPS,
-    CollapsedGroupIds,
-  );
+  const expandedSections = useClientSettings((settings) => settings.expandedSections);
   const toggleGroup = (section: SidebarSection, groupId: string) => {
-    const key = collapseKey(section, groupId);
-    // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
-    setStored((ids) =>
-      ids.includes(key)
-        ? ids.filter((id) => id !== key)
-        : [...ids, key].slice(-MAX_COLLAPSED_GROUPS),
-    );
+    const id = `group:${collapseKey(section, groupId)}`;
+    setSectionExpanded(id, !(expandedSections[id] ?? true));
   };
+  const collapsed = new Set(
+    Object.entries(expandedSections).flatMap(([id, expanded]) =>
+      !expanded && id.startsWith("group:") ? [id.slice("group:".length)] : [],
+    ),
+  );
   const outlines = sidebarOutlines(
     input.sections,
-    new Set(stored),
+    collapsed,
     routeKey,
     input.settledThreads,
     input.loadedThreads,

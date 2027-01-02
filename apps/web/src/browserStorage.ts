@@ -1,33 +1,41 @@
 import type { ClientSettings } from "@t3tools/contracts/settings";
 
 /**
- * Everything the web client keeps in the browser. A preference belongs in `ClientSettingsSchema`,
- * where it follows the user to every device; only what makes sense in one browser belongs here.
+ * Everything the web client keeps in the browser. A preference, a folded section or a dismissed
+ * notice belongs in `ClientSettingsSchema`, where it follows the user to every device.
+ * There is no kind for a preference here, and none may be added.
  */
 type BrowserStorageUse =
   /** An older browser copy, imported once by `legacyBrowserPreferences.ts` and then removed. */
   | { readonly movedTo: keyof ClientSettings | ReadonlyArray<keyof ClientSettings> }
+  /** The same, for the entry `as` of a shared record. */
+  | { readonly movedTo: "expandedSections" | "dismissedNotices"; readonly as: string }
   /** A copy of something a server holds, kept to start sooner or while offline. */
   | { readonly cacheOf: string }
-  /** Why it must not follow the user to another device. */
-  | { readonly local: string };
+  /** Work that is not finished or sent yet. */
+  | { readonly draft: string }
+  /** Connections, reloads, migrations and other state the user never sets. */
+  | { readonly technical: string }
+  /** What is open in this window, and how large. */
+  | { readonly window: string };
 
-const DRAFT = { local: "Unfinished work." };
-const HISTORY = { local: "History of this browser." };
-const DISMISSED = { local: "A dismissed notice or hint." };
-const SIZE = { local: "A size that fits this screen." };
-const FOLDED = { local: "Expanded and collapsed sections differ between a phone and a desktop." };
-const OPEN_VIEWS = { local: "What is open in this browser." };
-const SAME_BROWSER = { local: "Identifies this browser." };
+const DRAFT = { draft: "Not sent yet." };
+const RELOAD = { technical: "Carries one action across a reload." };
+const SIZE = { window: "A size in pixels that fits this screen." };
+const OPEN_VIEWS = { window: "Which panels and tabs this window shows for a thread." };
+const SAME_BROWSER = { technical: "Identifies this browser." };
+const CONNECT = { technical: "State of T3 Connect, which is off in this fork." };
+const section = <const Id extends string>(as: Id) => ({ movedTo: "expandedSections", as }) as const;
+const notice = <const Id extends string>(as: Id) => ({ movedTo: "dismissedNotices", as }) as const;
 
 /** Session storage and IndexedDB names included. A trailing `*` stands for an id. */
 export const BROWSER_STORAGE = {
   "t3code:client-settings:v1": {
     cacheOf: "`clientPreferences`, used only while no server can hold them.",
   },
-  "iglo-code:fork-client-defaults-version": { local: "A migration marker of the key above." },
+  "iglo-code:fork-client-defaults-version": { technical: "A migration marker of the key above." },
   "iglo-code:replaced-preferences:v1": {
-    local:
+    technical:
       "Marks older choices of this browser as imported, and keeps those a shared one replaced.",
   },
 
@@ -38,9 +46,9 @@ export const BROWSER_STORAGE = {
   "t3code:theme-halves:v1": { cacheOf: "`themePreference`" },
   "t3code:themes:v1": { cacheOf: "`customThemes`" },
   "t3code:environment-themes:v1": { cacheOf: "Themes published by a server." },
-  "t3code:default-theme-applied:v2:*": { local: "Which default theme this browser applied." },
+  "t3code:default-theme-applied:v2:*": { technical: "Which default theme this browser applied." },
   "t3code:default-appearance-applied:v1:*": {
-    local: "Which default appearance this browser applied.",
+    technical: "Which default appearance this browser applied.",
   },
 
   "t3code:typography-advanced": { movedTo: "advancedTypography" },
@@ -77,17 +85,15 @@ export const BROWSER_STORAGE = {
   },
 
   "t3code:ui-state:v1": {
-    local: "Read markers and expanded projects. sharedPreferenceStores.ts shares its preferences.",
+    cacheOf: "Read markers, and the preferences that sharedPreferenceStores.ts shares.",
   },
-  "t3code:renderer-state:*": { local: "Older names of `t3code:ui-state:v1`." },
-  "codething:renderer-state:*": { local: "Older names of `t3code:ui-state:v1`." },
+  "t3code:renderer-state:*": { cacheOf: "Older names of `t3code:ui-state:v1`." },
+  "codething:renderer-state:*": { cacheOf: "Older names of `t3code:ui-state:v1`." },
   "t3code:diff-panel-state:v1": OPEN_VIEWS,
-  "t3code:sidebar-project-scope:v1": {
-    local: "The project filter of one tab, which starts from `sidebarProjectScopeKeys`.",
-  },
+  "t3code:sidebar-project-scope:v1": { cacheOf: "`sidebarProjectScopeKeys`, as this tab uses it." },
   "t3code:right-panel-state:v2": OPEN_VIEWS,
   "t3code:terminal-state:v1": OPEN_VIEWS,
-  "t3code:closed-views:v2": HISTORY,
+  "t3code:closed-views:v2": { window: "Closed views this window can reopen." },
 
   "t3code:composer-drafts:v1": DRAFT,
   "t3code:composer-draft-image:v1:*": DRAFT,
@@ -101,36 +107,42 @@ export const BROWSER_STORAGE = {
   "t3code.side-chat-unconfirmed-fork.*": DRAFT,
   "t3:guest-awaiting-rows": DRAFT,
 
-  "t3code:browser-history:v1": HISTORY,
-  "t3code:thread-search-history:v1": HISTORY,
-  "t3code:last-used-project:v1": HISTORY,
-  "t3code:last-invoked-script-by-project": HISTORY,
-  "t3code:update-everything-result:v1": HISTORY,
-  "t3code:chunk-load-reloaded": HISTORY,
-  "t3code:boot-failed-at": HISTORY,
-  "t3code:snap-shot-setup-resume:v1": HISTORY,
-  "t3code:prompt-link-launched:*": HISTORY,
+  "t3code:browser-history:v1": {
+    technical: "Addresses the preview visited, recorded on every page load. Nobody sets them.",
+  },
+  "t3code:thread-search-history:v1": { movedTo: "threadSearchHistory" },
+  "t3code:last-used-project:v1": {
+    technical: "Where this browser was last, recorded on every change of thread.",
+  },
+  "t3code:last-invoked-script-by-project": { movedTo: "lastInvokedScriptByProject" },
+  "t3code:update-everything-result:v1": RELOAD,
+  "t3code:chunk-load-reloaded": RELOAD,
+  "t3code:boot-failed-at": RELOAD,
+  "t3code:snap-shot-setup-resume:v1": RELOAD,
+  "t3code:prompt-link-launched:*": RELOAD,
   "t3code:prompt-link-opener": {
-    local: "Which app opens links on this device. Only the hosted app, which is off, reads it.",
+    technical: "Read only by the hosted app, which is off in this fork.",
   },
 
-  "t3code:remote-open-hint-seen": DISMISSED,
-  "t3code:version-mismatch-dismissals:v1": DISMISSED,
-  "t3code:connect-onboarding-opt-out:v1": DISMISSED,
-  "t3code:connect-devices-seen-through": DISMISSED,
-  "t3code:codex-cli-notice-dismissals": DISMISSED,
-  "t3code:desktop-welcome-sign-in-skipped:v1": DISMISSED,
-  "t3:chatgpt-sharing-welcome:v1": DISMISSED,
-  "t3code:dismissed-app-modal-entries": DISMISSED,
-  "t3code:dismissed-manual-update": DISMISSED,
-  "t3code:voice-raw-audio-hint:v1": DISMISSED,
-  "t3code:resume-compaction-dismissed:*": DISMISSED,
-  "t3code:fallback-notice-dismissed:*": DISMISSED,
-  "t3code:permission-update:v1:*": DISMISSED,
-  "t3code:host-request-mute-until:*": DISMISSED,
+  "t3code:remote-open-hint-seen": notice("remote-open"),
+  "t3code:version-mismatch-dismissals:v1": notice("version-mismatch"),
+  "t3code:connect-onboarding-opt-out:v1": CONNECT,
+  "t3code:connect-devices-seen-through": CONNECT,
+  "t3code:codex-cli-notice-dismissals": notice("codex-cli"),
+  "t3code:desktop-welcome-sign-in-skipped:v1": CONNECT,
+  "t3:chatgpt-sharing-welcome:v1": notice("chatgpt-sharing"),
+  "t3code:dismissed-app-modal-entries": { technical: "Entries of this tab's own history." },
+  "t3code:dismissed-manual-update": notice("manual-update"),
+  "t3code:voice-raw-audio-hint:v1": notice("voice-raw-audio"),
+  "t3code:resume-compaction-dismissed:*": notice("resume-compaction:*"),
+  "t3code:fallback-notice-dismissed:*": notice("fallback:*"),
+  "t3code:permission-update:v1:*": {
+    technical: "That this browser's own pairing was reported as outdated.",
+  },
+  "t3code:host-request-mute-until:*": CONNECT,
 
   chat_thread_sidebar_width: SIZE,
-  chat_thread_sidebar_open: SIZE,
+  chat_thread_sidebar_open: { cacheOf: "`expandedSections`, for the first paint" },
   "t3code:preview-panel-width": SIZE,
   "t3code:preview-panel-width:*": SIZE,
   "t3code:issue-panel-width": SIZE,
@@ -138,27 +150,31 @@ export const BROWSER_STORAGE = {
   "t3code:diff-file-tree-width": SIZE,
   "t3code.fileExplorerWidth": SIZE,
 
-  "t3code:sidebar:settled-expanded": FOLDED,
-  "t3code:sidebar:snoozed-expanded": FOLDED,
-  "t3code:sidebar:working-expanded": FOLDED,
-  "t3code:sidebar:scheduled-expanded": FOLDED,
-  "iglo-code:sidebar:workflows-expanded": FOLDED,
-  "t3code:sidebar:collapsed-groups": FOLDED,
-  "iglo-code:sidebar:bot-expanded:*": FOLDED,
-  "t3code:thread-details-expanded:v1:*": FOLDED,
-  "t3code:thread-details:collapsed-limits:*": FOLDED,
-  "t3code.fileTreeExpandedDirectories": FOLDED,
+  "t3code:sidebar:settled-expanded": section("settled"),
+  "t3code:sidebar:snoozed-expanded": section("snoozed"),
+  "t3code:sidebar:working-expanded": section("working"),
+  "t3code:sidebar:scheduled-expanded": section("scheduled"),
+  "iglo-code:sidebar:workflows-expanded": section("workflows"),
+  "t3code:sidebar:collapsed-groups": section("group"),
+  "iglo-code:sidebar:bot-expanded:*": section("bot:*"),
+  "t3code:thread-details-expanded:v1:*": section("thread:*"),
+  "t3code:thread-details:collapsed-limits:*": section("limits:*"),
+  "t3code.fileTreeExpandedDirectories": {
+    window: "Open folders of a worktree's file tree, up to 2,000 paths.",
+  },
 
   "t3code:connection-runtime": {
-    local: "Servers this browser is paired with, their credentials and cached threads.",
+    technical: "Servers this browser is paired with, their credentials and cached threads.",
   },
-  "iglo.code:linked-machines:v1": { local: "Machines this browser reached through a server." },
-  "t3code:github-routing:*": { local: "Access policy: servers this browser lets act for it." },
-  "t3code:cloud-auth": { local: "Holds credentials." },
+  "iglo.code:linked-machines:v1": { cacheOf: "Machines the server is linked to." },
+  "t3code:github-routing:*": {
+    technical: "Trust in a paired server, bound to this browser's own connection to it.",
+  },
+  "t3code:cloud-auth": CONNECT,
   "t3code:analytics-device-id": SAME_BROWSER,
   "t3.backgroundActivity.clientId": SAME_BROWSER,
   "t3code:telemetry-primary-lock": { cacheOf: "The telemetry lock of the primary server." },
-  "t3code:browser-traces:unsent": { local: "Traces waiting to be sent." },
+  "t3code:browser-traces:unsent": { technical: "Traces waiting to be sent." },
 
   "t3code:project-favicons": { cacheOf: "Project icons." },
   "t3code:browser-favicons:v1": { cacheOf: "Site icons." },
@@ -193,7 +209,8 @@ export const browserLocalStorage = (): BrowserStorage => window.localStorage;
 export const browserSessionStorage = (): BrowserStorage => window.sessionStorage;
 /** For libraries that take a whole `Storage`; name the registered key at the call. */
 export const wholeLocalStorage = (..._keys: [BrowserStorageKey, ...BrowserStorageKey[]]) =>
-  window.localStorage;
+  hasLocalStorage() ? localStorage : window.localStorage;
+export const hasLocalStorage = () => typeof localStorage !== "undefined";
 export const wholeSessionStorage = (..._keys: [BrowserStorageKey, ...BrowserStorageKey[]]) =>
   window.sessionStorage;
 export const hasBrowserDatabases = () => typeof indexedDB !== "undefined";

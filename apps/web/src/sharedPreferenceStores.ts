@@ -1,5 +1,6 @@
 import type { ClientSettings, ClientSettingsPatch } from "@t3tools/contracts/settings";
 import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
 
 import { useDiffPanelStore } from "./diffPanelStore";
 import {
@@ -7,8 +8,14 @@ import {
   saveSharedPreference,
   startClientPreferencesSync,
 } from "./hooks/useSettings";
+import {
+  readLocalStorageValue,
+  subscribeLocalStorageKey,
+  writeLocalStorageValue,
+} from "./hooks/useLocalStorage";
 import { refreshTheme } from "./hooks/useTheme";
 import { nonDefaultPreferences } from "./legacyBrowserPreferences";
+import { setSectionExpanded } from "./sharedViewState";
 import {
   getStoredCustomThemes,
   replaceStoredCustomThemes,
@@ -69,8 +76,41 @@ const STORES = [
   }),
 ];
 
+const SIDEBAR_KEY = "chat_thread_sidebar_open";
+const readSidebarOpen = () =>
+  readLocalStorageValue(SIDEBAR_KEY, null, Schema.NullOr(Schema.Boolean));
+
+function readExpandedSections(): ClientSettings["expandedSections"] {
+  const sidebar = readSidebarOpen();
+  const projects = Object.entries(useUiStateStore.getState().projectExpandedById);
+  return {
+    ...Object.fromEntries(projects.map(([key, expanded]) => [`project:${key}`, expanded])),
+    ...(sidebar !== null && { sidebar }),
+  };
+}
+
 const readStores = (): ClientSettingsPatch =>
-  nonDefaultPreferences(Object.fromEntries(STORES.map(({ key, read }) => [key, read()])));
+  nonDefaultPreferences({
+    ...Object.fromEntries(STORES.map(({ key, read }) => [key, read()])),
+    expandedSections: readExpandedSections(),
+  });
+
+/** The app sidebar paints before any server answers, so it keeps its own copy of one section. */
+function linkSidebar() {
+  const unsubscribe = subscribeLocalStorageKey(SIDEBAR_KEY, () => {
+    const open = readSidebarOpen();
+    if (open !== null) setSectionExpanded("sidebar", open);
+  });
+  const stop = onSharedPreferences(({ expandedSections }) => {
+    const open = expandedSections?.sidebar;
+    if (open !== undefined && open !== readSidebarOpen())
+      writeLocalStorageValue(SIDEBAR_KEY, open, true, Schema.Boolean);
+  });
+  return () => {
+    unsubscribe();
+    stop();
+  };
+}
 
 function link<Key extends keyof ClientSettings>({ key, read, write, subscribe }: SharedStore<Key>) {
   let known = read();
@@ -99,6 +139,7 @@ export function startSharedPreferences(): () => void {
   const stops = [
     ...STORES.map((entry) => link(entry as SharedStore<keyof ClientSettings>)),
     onSharedPreferences(keepTabProjectScope),
+    linkSidebar(),
   ];
   const stopSync = startClientPreferencesSync(readStores);
   return () => {

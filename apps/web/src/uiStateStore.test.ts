@@ -135,7 +135,6 @@ describe("uiStateStore persistence", () => {
     const local = useUiStateStore.getState();
     const earlier = "2026-02-25T12:30:00.000Z";
     const later = "2026-02-25T12:35:00.000Z";
-    local.setProjectExpanded("local", false);
     local.markThreadVisited("local", earlier);
     local.markThreadVisited("shared", earlier);
     local.markThreadUnread("unread", earlier);
@@ -151,7 +150,7 @@ describe("uiStateStore persistence", () => {
 
     expect(JSON.parse(localStorageStub.getItem(PERSISTED_STATE_KEY)!)).toMatchObject({
       pullRequestMergeMethod: "squash",
-      projectExpandedById: { local: false, other: false },
+      projectExpandedById: { other: false },
       threadLastVisitedAtById: {
         local: earlier,
         other: later,

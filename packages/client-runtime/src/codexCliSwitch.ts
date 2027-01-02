@@ -7,7 +7,6 @@ import type {
 import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { usesChatGptSharing } from "@t3tools/shared/usageLimits";
-import * as Schema from "effect/Schema";
 
 import {
   managedInstanceLocks,
@@ -108,24 +107,12 @@ export function chatGptSwitchBack(input: SwitchInput): ProviderInstanceConfig | 
   return policyRefuses(input, next) ? null : next;
 }
 
-/** Per connection, until when its notice in threads stays closed on this device, in epoch ms. */
-export const CodexCliNoticeDismissals = Schema.Record(Schema.String, Schema.Number);
-export type CodexCliNoticeDismissals = typeof CodexCliNoticeDismissals.Type;
-
 const NOTICE_HIDE_MS = 14 * 24 * 60 * 60 * 1000;
 
-const noticeKey = (environmentId: EnvironmentId, instanceId: ProviderInstanceId) =>
-  `${environmentId}:${instanceId}`;
-
-export const hideCodexCliNotice = (
-  dismissals: CodexCliNoticeDismissals,
-  environmentId: EnvironmentId,
-  instanceId: ProviderInstanceId,
-  now: number,
-): CodexCliNoticeDismissals => ({
-  ...dismissals,
-  [noticeKey(environmentId, instanceId)]: now + NOTICE_HIDE_MS,
-});
+/** The id of a connection's notice in `dismissedNotices`, which says until when it stays closed. */
+export const codexCliNoticeId = (environmentId: EnvironmentId, instanceId: ProviderInstanceId) =>
+  `codex-cli:${environmentId}:${instanceId}`;
+export const hideCodexCliNoticeUntil = (now: number) => now + NOTICE_HIDE_MS;
 
 /** Whether a thread on `provider` should point out that its connection can be switched. */
 export function showsCodexCliNotice({
@@ -144,7 +131,7 @@ export function showsCodexCliNotice({
       }
     | null
     | undefined;
-  readonly dismissals: CodexCliNoticeDismissals;
+  readonly dismissals: Readonly<Record<string, unknown>>;
   readonly now: number;
 }): boolean {
   if (!provider || !config || !usesChatGptSharing(provider)) return false;
@@ -152,7 +139,7 @@ export function showsCodexCliNotice({
   const instance = config.settings.providerInstances[instanceId];
   return (
     instance !== undefined &&
-    now >= (dismissals[noticeKey(environmentId, instanceId)] ?? 0) &&
+    now >= Number(dismissals[codexCliNoticeId(environmentId, instanceId)] ?? 0) &&
     codexCliSwitch({ instanceId, instance, provider, policy: config.managedPolicy })?.kind ===
       "ready"
   );

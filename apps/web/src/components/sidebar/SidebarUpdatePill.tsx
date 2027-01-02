@@ -3,7 +3,6 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
-import * as Schema from "effect/Schema";
 import { ArrowUpCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { getMessages, msg, T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react";
@@ -12,7 +11,7 @@ import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime
 import { APP_VERSION } from "../../branding";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { isElectron } from "../../env";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { dismissNotice, useDismissedNotices } from "../../sharedViewState";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
@@ -250,8 +249,8 @@ function ManualUpdateNotice({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const [dismissed, dismiss] = useLocalStorage("t3code:dismissed-manual-update", "", Schema.String);
-  if (dismissed === version) return null;
+  const dismissed = useDismissedNotices();
+  if (!dismissed || dismissed["manual-update"] === version) return null;
   const title = gt`Update ${{ version }} available`;
   return (
     <SidebarMenuItem data-sidebar-update="" className="ms-auto shrink-0">
@@ -271,7 +270,11 @@ function ManualUpdateNotice({
           <PopoverTitle>{title}</PopoverTitle>
           <p className="mt-2 text-sm text-muted-foreground">{messages(manualUpdateGuidance)}</p>
           <div className="mt-3 flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={() => dismiss(version)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => dismissNotice("manual-update", version)}
+            >
               <T>Dismiss</T>
             </Button>
             <Button

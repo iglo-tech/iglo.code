@@ -363,9 +363,13 @@ export function startClientPreferencesSync(readStores: () => ClientSettingsPatch
               Object.keys(theme.halves).length > 0);
           const firstImport = !browserPreferencesImported();
           // Copies that stay in the browser count once, so an outdated one cannot return later.
+          const stores = firstImport ? readStores() : {};
+          const changed = saved ? changedPreferences(DEFAULT_CLIENT_SETTINGS, saved) : {};
+          const expandedSections = { ...stores.expandedSections, ...changed.expandedSections };
           const own = storablePreferences({
-            ...(firstImport && readStores()),
-            ...(saved && changedPreferences(DEFAULT_CLIENT_SETTINGS, saved)),
+            ...stores,
+            ...changed,
+            ...(Object.keys(expandedSections).length > 0 && { expandedSections }),
             ...(customTheme &&
               (firstImport || !preferences.themePreference) && { themePreference: theme }),
           });
@@ -408,6 +412,13 @@ export function startClientPreferencesSync(readStores: () => ClientSettingsPatch
   };
 }
 
+const VIEW_STATE = new Set<string>([
+  "expandedSections",
+  "dismissedNotices",
+  "threadSearchHistory",
+  "lastInvokedScriptByProject",
+] satisfies ReadonlyArray<keyof ClientSettings>);
+
 async function persistPreferences(settings: ClientSettings, patch: ClientSettingsPatch) {
   if (!preferenceHost) return ensureLocalApi().persistence.setClientSettings(settings);
   if (Object.keys(patch).length === 0) return;
@@ -423,7 +434,13 @@ async function persistPreferences(settings: ClientSettings, patch: ClientSetting
     const saved = await savePreferences(preferenceHost, { clientPreferences: patch });
     if (saved && preferenceHost === source.environmentId) confirmedPreferences = saved;
   } catch (error) {
-    applyPreferences(confirmedPreferences);
+    // Folding a section has to work while the shared settings cannot be saved.
+    if (Object.keys(patch).every((key) => VIEW_STATE.has(key))) {
+      sessionPreferences = { ...sessionPreferences, ...patch };
+      console.warn("View state was not shared", safeErrorLogAttributes(error));
+      return;
+    }
+    applyPreferences({ ...confirmedPreferences, ...sessionPreferences });
     if (patch.themePreference && !confirmedPreferences.themePreference) {
       applySavedTheme({ theme: "system", appearance: "system", halves: {} });
     }

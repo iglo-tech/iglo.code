@@ -34,6 +34,7 @@ export interface PersistedUiState {
 }
 
 export interface UiProjectState {
+  /** From before `expandedSections`, which takes it over once. */
   projectExpandedById: Record<string, boolean>;
   projectOrder: string[];
   sidebarProjectScopeKeys: string[];
@@ -326,39 +327,6 @@ function setPullRequestMergeMethod(state: UiState, method: PullRequestMergeMetho
     : { ...state, pullRequestMergeMethod: method };
 }
 
-export function resolveProjectExpanded(
-  projectExpandedById: Readonly<Record<string, boolean>>,
-  preferenceKeys: readonly string[],
-): boolean {
-  for (const key of preferenceKeys) {
-    const expanded = projectExpandedById[key];
-    if (expanded !== undefined) {
-      return expanded;
-    }
-  }
-  return projectExpandedById[LEGACY_PROJECT_EXPANSION_DEFAULT_KEY] ?? true;
-}
-
-function setProjectExpanded(
-  state: UiState,
-  projectIds: string | readonly string[],
-  expanded: boolean,
-): UiState {
-  const ids = typeof projectIds === "string" ? [projectIds] : projectIds;
-  const nextEntries = ids.filter((projectId) => state.projectExpandedById[projectId] !== expanded);
-  if (nextEntries.length === 0) {
-    return state;
-  }
-  const projectExpandedById = { ...state.projectExpandedById };
-  for (const projectId of nextEntries) {
-    projectExpandedById[projectId] = expanded;
-  }
-  return {
-    ...state,
-    projectExpandedById,
-  };
-}
-
 type ProjectOrderGroup = {
   readonly memberProjects: ReadonlyArray<{
     readonly physicalProjectKey: string;
@@ -399,7 +367,6 @@ interface UiStateStore extends UiState {
   setDefaultAdvertisedEndpointKey: (key: string | null) => void;
   setSidebarProjectScopeKeys: (projectKeys: readonly string[]) => void;
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
-  setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
   reorderProjects: (groups: readonly ProjectOrderGroup[], from: number, to: number) => void;
 }
 
@@ -423,10 +390,6 @@ const debouncedPersistState = new Debouncer(
       ...latest,
       ...pendingPreferences,
       threadLastVisitedAtById,
-      projectExpandedById: {
-        ...latest.projectExpandedById,
-        ...pendingPreferences.projectExpandedById,
-      },
     };
     if (persistState(merged)) {
       pendingPreferences = {};
@@ -455,18 +418,10 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
   setSidebarProjectScopeKeys: (projectKeys) =>
     set((state) => setSidebarProjectScopeKeys(state, projectKeys)),
   setPullRequestMergeMethod: (method) => set((state) => setPullRequestMergeMethod(state, method)),
-  setProjectExpanded: (projectIds, expanded) =>
-    set((state) => setProjectExpanded(state, projectIds, expanded)),
   reorderProjects: (groups, from, to) => set((state) => reorderProjects(state, groups, from, to)),
 }));
 
 useUiStateStore.subscribe((state, previous) => {
-  if (state.projectExpandedById !== previous.projectExpandedById) {
-    const changes: Record<string, boolean> = (pendingPreferences.projectExpandedById ??= {});
-    for (const [id, expanded] of Object.entries(state.projectExpandedById)) {
-      if (expanded !== previous.projectExpandedById[id]) changes[id] = expanded;
-    }
-  }
   if (state.projectOrder !== previous.projectOrder) {
     pendingPreferences.projectOrder = state.projectOrder;
   }

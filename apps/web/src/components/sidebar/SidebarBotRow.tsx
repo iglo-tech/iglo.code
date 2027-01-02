@@ -6,8 +6,7 @@ import type { useActiveBotCards } from "../../state/bots";
 import { Menu, MenuTrigger, MenuPopup } from "../ui/menu";
 import { Button } from "../ui/button";
 import { plainCardText } from "../bots/botCardText";
-import * as Schema from "effect/Schema";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { useSectionExpanded } from "../../sharedViewState";
 import { ChevronDownIcon, EllipsisIcon, CircleAlertIcon, CirclePauseIcon } from "lucide-react";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -111,11 +110,7 @@ export function SidebarBotRow({
 }) {
   const gt = useGT();
   const [editing, setEditing] = useState(false);
-  const [expanded, setExpanded] = useLocalStorage(
-    `iglo-code:sidebar:bot-expanded:${bot.id}`,
-    true,
-    Schema.Boolean,
-  );
+  const [expanded, setExpanded] = useSectionExpanded(`bot:${bot.id}`, true);
   const hasChildren = openCards.length + workingThreads.length > 0;
   const [searchExpanded, setSearchExpanded] = useState(true);
   const showChildren = hasChildren && (searching ? searchExpanded : expanded);

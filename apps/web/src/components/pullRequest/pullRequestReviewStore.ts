@@ -1,4 +1,4 @@
-import { storageKey, wholeLocalStorage } from "~/browserStorage";
+import { hasLocalStorage, storageKey, wholeLocalStorage } from "~/browserStorage";
 import { type PullRequestRef, PullRequestReviewCommentDraft } from "@t3tools/contracts/pullRequest";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
@@ -100,7 +100,7 @@ function restoreReviewDrafts(persisted: unknown) {
 
 function browserStorage() {
   try {
-    return typeof window !== "undefined"
+    return hasLocalStorage()
       ? wholeLocalStorage("t3code:pull-request-review-drafts:v1")
       : undefined;
   } catch {

@@ -871,6 +871,21 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   /** Installed themes, in the web client's own shape. */
   customThemes: ClientJsonList,
+  lastInvokedScriptByProject: Schema.Record(Schema.String, Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+  threadSearchHistory: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  /** Sections the user opened or closed, by id. One without an entry shows its default. */
+  expandedSections: Schema.Record(Schema.String, Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+  /** Closed notices and seen hints, by id, with what the notice needs to know when to return. */
+  dismissedNotices: Schema.Record(
+    Schema.String,
+    Schema.Union([Schema.Boolean, Schema.Finite, Schema.String]),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   broadcastMode: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
   // KaTeX out of the render path entirely.

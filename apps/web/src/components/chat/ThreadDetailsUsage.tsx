@@ -21,14 +21,13 @@ import {
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import * as Arr from "effect/Array";
-import * as Schema from "effect/Schema";
 import { msg, part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, TrendingUpIcon } from "lucide-react";
 import { useRef, type ReactNode, type RefObject } from "react";
 
-import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { setSectionExpanded } from "../../sharedViewState";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
@@ -52,13 +51,6 @@ import {
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
 } from "./ThreadDetailsUsage.logic";
-
-const LegacyCollapsedLimitGroups = Schema.Array(Schema.String);
-const isLegacyCollapsed = Schema.is(LegacyCollapsedLimitGroups);
-const CollapsedLimitGroups = Schema.Union([
-  LegacyCollapsedLimitGroups,
-  Schema.Record(Schema.String, Schema.Boolean),
-]);
 
 const PACE_LABEL: Record<LimitPace, string> = {
   ahead: msg("Ahead of pace"),
@@ -164,20 +156,8 @@ export function ThreadDetailsUsageLimits({
     );
     return { key, group, limits, weeklyLimits };
   });
-  const [saved, setCollapsed] = useLocalStorage(
-    `t3code:thread-details:collapsed-limits:${JSON.stringify([environmentId, providerInstanceId])}`,
-    {},
-    CollapsedLimitGroups,
-  );
-  function collapsedGroups(value: typeof saved) {
-    if (!isLegacyCollapsed(value)) return value;
-    // The old array implicitly marked every other visible group as open.
-    return Object.fromEntries([
-      ...groups.map(({ key }) => [key, false] as const),
-      ...value.map((key) => [key, true] as const),
-    ]);
-  }
-  const collapsed = collapsedGroups(saved);
+  const limitsId = `limits:${JSON.stringify([environmentId, providerInstanceId])}`;
+  const expandedSections = useClientSettings((settings) => settings.expandedSections);
   if (!resolved && quotas.length === 0) return null;
 
   return (
@@ -220,10 +200,8 @@ export function ThreadDetailsUsageLimits({
           return (
             <Collapsible
               key={key}
-              open={!(collapsed[key] ?? Boolean(weekly))}
-              onOpenChange={(open) =>
-                setCollapsed((current) => ({ ...collapsedGroups(current), [key]: !open }))
-              }
+              open={expandedSections[`${limitsId}:${key}`] ?? !weekly}
+              onOpenChange={(open) => setSectionExpanded(`${limitsId}:${key}`, open)}
               className="col-span-3 min-w-0"
             >
               <CollapsibleTrigger render={<ThreadDetailsControl />} className="group/limits">

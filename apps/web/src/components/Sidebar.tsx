@@ -4,7 +4,7 @@ import { isScopedSelectAllEvent } from "../lib/selectAll";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
+import { clearSearchHistory, rememberSearch } from "../searchQueryHistory";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
@@ -21,7 +21,6 @@ import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
-import * as Schema from "effect/Schema";
 import {
   DndContext,
   useSensor,
@@ -144,7 +143,8 @@ import {
   getSidebarProjectSettingsKey,
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
-import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
+import { resolveProjectExpanded, setProjectExpanded, useSectionExpanded } from "../sharedViewState";
+import { useUiStateStore } from "../uiStateStore";
 import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
@@ -181,7 +181,6 @@ import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { useSharedPreference, useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
-import { useLocalStorage } from "../hooks/useLocalStorage";
 import {
   useEnvironmentIdentities,
   useConnectedEnvironmentIds,
@@ -470,11 +469,6 @@ const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
-const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
-const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
-const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
-const WORKFLOWS_SHELF_EXPANDED_KEY = "iglo-code:sidebar:workflows-expanded";
-const SCHEDULED_SHELF_EXPANDED_KEY = "t3code:sidebar:scheduled-expanded";
 
 const inboxReturns = createInboxReturnTracker();
 const sortSettled = createMemoizedSettledThreadSorter<EnvironmentThreadShell>();
@@ -659,24 +653,11 @@ function useSidebarThreads(input: {
   );
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
   const snoozeWakeClock = useSnoozeWakeClock(threads);
-  const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
-    SETTLED_SHELF_EXPANDED_KEY,
-    false,
-    Schema.Boolean,
-  );
-  const [snoozedShelfExpanded, setSnoozedShelfExpanded] = useLocalStorage(
-    SNOOZED_SHELF_EXPANDED_KEY,
-    false,
-    Schema.Boolean,
-  );
-  const [workingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
-    WORKING_SHELF_EXPANDED_KEY,
-    true,
-    Schema.Boolean,
-  );
+  const [settledShelfExpanded, setSettledShelfExpanded] = useSectionExpanded("settled", false);
+  const [snoozedShelfExpanded, setSnoozedShelfExpanded] = useSectionExpanded("snoozed", false);
+  const [workingShelfExpanded, setWorkingShelfExpanded] = useSectionExpanded("working", true);
   // Shared with the old per-project sidebar, so folders keep their open state.
-  const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
-  const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
+  const expandedSections = useClientSettings((settings) => settings.expandedSections);
   const [showAllFolderKeys, setShowAllFolderKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [settledTail, setSettledTail] = useState({
     scopeKey: projectScopeKey,
@@ -743,7 +724,7 @@ function useSidebarThreads(input: {
       ? null
       : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
           const collapsed = !resolveProjectExpanded(
-            projectExpandedById,
+            expandedSections,
             sidebarFolderExpansionKeys(folder.group),
           );
           const showAll = !collapsed && showAllFolderKeys.has(folder.group.projectKey);
@@ -817,7 +798,7 @@ function useSidebarThreads(input: {
     projectFolders,
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
-      setProjectExpanded(keys, !resolveProjectExpanded(projectExpandedById, keys));
+      setProjectExpanded(keys, !resolveProjectExpanded(expandedSections, keys));
     },
     toggleProjectFolderShowAll: (projectKey: string) =>
       setShowAllFolderKeys((current) => {
@@ -1231,7 +1212,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // as when tabbing through the header or clearing the field, leaves the threads showing.
   const [recentSearchesOpen, setRecentSearchesOpen] = useState(false);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
-  const recentSearches = useSearchQueryHistoryStore((state) => state.queries);
+  const recentSearches = useClientSettings((settings) => settings.threadSearchHistory);
   const [searchHighlight] = useState(createSearchHighlight);
   const isSearchHighlightMoved = useStore(searchHighlight, ({ key }) => key !== null);
   const [lostSearchHighlightKey, setLostSearchHighlightKey] = useState<string | null>(null);
@@ -1522,15 +1503,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
-  const [scheduledShelfExpanded, setScheduledShelfExpanded] = useLocalStorage(
-    SCHEDULED_SHELF_EXPANDED_KEY,
-    true,
-    Schema.Boolean,
-  );
-  const [workflowsShelfExpanded, setWorkflowsShelfExpanded] = useLocalStorage(
-    WORKFLOWS_SHELF_EXPANDED_KEY,
+  const [scheduledShelfExpanded, setScheduledShelfExpanded] = useSectionExpanded("scheduled", true);
+  const [workflowsShelfExpanded, setWorkflowsShelfExpanded] = useSectionExpanded(
+    "workflows",
     false,
-    Schema.Boolean,
   );
   const workflowIds = useKnownWorkflowEnvironmentIds();
   // Stays with nothing running, like Settled: it is the way to the page of all runs.
@@ -2042,11 +2018,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     searchHighlight.setState({ key: null, isKeyboard: false, scrollIntoView: true });
   };
   const clearThreadSearch = () => {
-    useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
+    rememberSearch(threadSearchQuery);
     changeThreadSearch("");
   };
   const selectThreadSearchResult = useStableCallback((thread: EnvironmentThreadShell) => {
-    useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
+    rememberSearch(threadSearchQuery);
     const ref = scopeThreadRef(thread.environmentId, thread.id);
     // A row listed for a message match opens find on it, as the palette does.
     const match = threadSearchMatchByKey.get(
@@ -2076,8 +2052,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     const count = searchResultKeys.length;
     if (count === 0) {
-      if (event.key === "Enter" && isSearchingThreads)
-        useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
+      if (event.key === "Enter" && isSearchingThreads) rememberSearch(threadSearchQuery);
       const [firstRecent] = recentSearches;
       if (event.key === "ArrowDown" && showThreadList && firstRecent !== undefined) {
         event.preventDefault();
@@ -4433,7 +4408,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }}
                       onClick={() => {
                         changeThreadSearch("");
-                        useSearchQueryHistoryStore.getState().clear();
+                        clearSearchHistory();
                         threadSearchInputRef.current?.focus();
                       }}
                     >

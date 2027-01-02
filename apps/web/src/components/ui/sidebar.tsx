@@ -31,6 +31,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import {
   getLocalStorageItem,
   setLocalStorageItem,
+  subscribeLocalStorageKey,
   writeLocalStorageValue,
 } from "~/hooks/useLocalStorage";
 import { resolveSidebarState, type ResponsiveSidebarState } from "./sidebarState";
@@ -216,7 +217,17 @@ function createSidebarOpenStore(
         if (!mobileQuery.matches) setOpenMobile(false);
       };
       mobileQuery.addEventListener("change", closeSheetWhenWidened);
+      // Another tab or device opened or closed it.
+      const unsubscribeStored = storageKey
+        ? subscribeLocalStorageKey(storageKey, () => {
+            const open = readStoredSidebarOpen(storageKey);
+            if (open === null || open === state.open) return;
+            if (!open) moveFocusOutOfCollapsingSidebar();
+            publish({ ...state, open });
+          })
+        : undefined;
       return () => {
+        unsubscribeStored?.();
         listeners.delete(listener);
         mobileQuery.removeEventListener("change", closeSheetWhenWidened);
       };

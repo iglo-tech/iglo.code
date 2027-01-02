@@ -14,6 +14,7 @@ import { BROWSER_STORAGE, browserLocalStorage, type BrowserStorageKey } from "./
 import { clearLegacyVoiceChoices, readLegacyVoiceChoices } from "./speech/legacyVoiceChoices";
 
 const WORKTREE_CHOICES_KEY = "t3code:worktree-repository-choices:v1";
+const SEARCH_HISTORY_KEY = "t3code:thread-search-history:v1";
 const REPLACED_KEY = "iglo-code:replaced-preferences:v1";
 
 // The voice keys need a decision per value, so legacyVoiceChoices.ts reads them.
@@ -21,7 +22,10 @@ const entriesOf = <T extends object>(value: T) =>
   Object.entries(value) as Array<[Extract<keyof T, string>, T[keyof T]]>;
 
 const moved = entriesOf(BROWSER_STORAGE).flatMap(([key, use]) =>
-  "movedTo" in use && typeof use.movedTo === "string" && !use.movedTo.startsWith("voice")
+  !("as" in use) &&
+  "movedTo" in use &&
+  typeof use.movedTo === "string" &&
+  !use.movedTo.startsWith("voice")
     ? [[key, use.movedTo] as const]
     : [],
 );
@@ -65,6 +69,68 @@ const WorktreeChoices = Schema.Struct({
   }),
 });
 
+const SearchHistory = Schema.Struct({
+  state: Schema.Struct({ queries: ClientSettingsSchema.fields.threadSearchHistory }),
+});
+const decodeSearchHistory = Schema.decodeUnknownOption(SearchHistory);
+
+interface SharedRecords {
+  readonly expandedSections: Record<string, boolean>;
+  readonly dismissedNotices: Record<string, boolean | number | string>;
+}
+
+function addEntries(records: SharedRecords, use: { movedTo: string; as: string }, stored: unknown) {
+  const sections = use.movedTo === "expandedSections";
+  const record: Record<string, boolean | number | string> =
+    records[sections ? "expandedSections" : "dismissedNotices"];
+  // One key kept its list under `keys`.
+  const value =
+    typeof stored === "object" && stored !== null && "keys" in stored ? stored.keys : stored;
+  // A list or record of sections named the folded ones.
+  if (Array.isArray(value)) {
+    for (const id of value) if (typeof id === "string") record[`${use.as}:${id}`] = !sections;
+  } else if (typeof value === "object" && value !== null) {
+    for (const [id, entry] of Object.entries(value)) {
+      if (sections) record[`${use.as}:${id}`] = !entry;
+      else if (typeof entry === "number") record[`${use.as}:${id}`] = entry;
+    }
+  } else if (sections) {
+    if (typeof value === "boolean" || value === 1) record[use.as] = Boolean(value);
+  } else if (typeof value === "boolean" || typeof value === "string") {
+    record[use.as] = value;
+  }
+}
+
+const movedEntries = entriesOf(BROWSER_STORAGE).flatMap(([key, use]) =>
+  "as" in use ? [[key, use] as const] : [],
+);
+
+function storedKeys(): ReadonlyArray<BrowserStorageKey> {
+  try {
+    const storage = browserLocalStorage();
+    return Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter(
+      (key): key is BrowserStorageKey => key !== null,
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** Sections and notices that had a key each, and those keys. */
+function readLegacyEntries() {
+  const records: SharedRecords = { expandedSections: {}, dismissedNotices: {} };
+  const keys = storedKeys().filter((stored) =>
+    movedEntries.some(([key, use]) => {
+      const prefix = key.endsWith("*") ? key.slice(0, -1) : null;
+      if (prefix === null ? stored !== key : !stored.startsWith(prefix)) return false;
+      const as = prefix === null ? use.as : use.as.replace("*", stored.slice(prefix.length));
+      addEntries(records, { ...use, as }, read(stored));
+      return true;
+    }),
+  );
+  return { records, keys };
+}
+
 const decodeWorktreeChoices = Schema.decodeUnknownOption(WorktreeChoices);
 
 /** Choices older versions kept under keys of their own. A value that cannot be read stays there. */
@@ -81,6 +147,9 @@ export function readLegacyBrowserPreferences(): ClientSettingsPatch {
     found.worktreeRepositoriesByProject = choices.value.state.chosenByProject;
     found.worktreeBaseBranchByProject = choices.value.state.baseBranchByProject;
   }
+  const searches = decodeSearchHistory(read(SEARCH_HISTORY_KEY));
+  if (Option.isSome(searches)) found.threadSearchHistory = searches.value.state.queries;
+  Object.assign(found, readLegacyEntries().records);
   return { ...nonDefaultPreferences(found as ClientSettingsPatch), ...readLegacyVoiceChoices() };
 }
 
@@ -91,6 +160,8 @@ export function clearLegacyBrowserPreferences(): void {
   }
   if (Option.isSome(decodeWorktreeChoices(read(WORKTREE_CHOICES_KEY))))
     remove(WORKTREE_CHOICES_KEY);
+  if (Option.isSome(decodeSearchHistory(read(SEARCH_HISTORY_KEY)))) remove(SEARCH_HISTORY_KEY);
+  for (const key of readLegacyEntries().keys) remove(key);
   clearLegacyVoiceChoices();
 }
 
@@ -115,6 +186,10 @@ const COLLECTIONS = [
   "issueSavedViews",
   "worktreeRepositoriesByProject",
   "worktreeBaseBranchByProject",
+  "lastInvokedScriptByProject",
+  "threadSearchHistory",
+  "expandedSections",
+  "dismissedNotices",
 ] as const satisfies ReadonlyArray<keyof ClientSettings>;
 
 /** The shared collections with what only this browser has; empty when they hold everything. */
@@ -138,9 +213,14 @@ export function missingFromShared(
   return storablePreferences(merged as ClientSettingsPatch);
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 const holds = (shared: unknown, own: unknown): boolean => {
   if (Array.isArray(shared) && Array.isArray(own))
     return own.every((entry) => shared.some((other) => Equal.equals(other, entry)));
+  if (isRecord(shared) && isRecord(own))
+    return Object.keys(own).every((key) => Equal.equals(shared[key], own[key]));
   return Equal.equals(shared, own);
 };
 

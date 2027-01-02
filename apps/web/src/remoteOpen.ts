@@ -6,14 +6,13 @@ import {
   type RemoteOpenTarget,
 } from "@t3tools/contracts/editor";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
 
 import { browserClientOs, type BrowserIdentity } from "~/connection/clientMetadata";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isLoopbackHostname } from "~/environments/primary/target";
-import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { dismissNotice, useDismissedNotices } from "~/sharedViewState";
 import { environmentPresentations } from "~/state/presentation";
 import { hostEnvironmentIdAtom } from "~/state/primaryEnvironment";
 
@@ -167,9 +166,10 @@ export async function openRemoteEditorUrl(url: string): Promise<boolean> {
   return true;
 }
 
-const REMOTE_OPEN_HINT_KEY = "t3code:remote-open-hint-seen";
-
 export function useRemoteOpenHint(): readonly [seen: boolean, markSeen: () => void] {
-  const [seen, setSeen] = useLocalStorage(REMOTE_OPEN_HINT_KEY, false, Schema.Boolean);
-  return [seen, () => setSeen(true)] as const;
+  const dismissed = useDismissedNotices();
+  return [
+    dismissed === null || Boolean(dismissed["remote-open"]),
+    () => dismissNotice("remote-open"),
+  ] as const;
 }

@@ -165,9 +165,11 @@ describe("shared voice choice", () => {
     });
     using client = openClient(shared);
     await drain();
-    expect(client.send.mock.calls[0]?.[2]).toMatchObject({
-      input: { patch: { importClientPreferences: { voiceAudioChoice: picked } } },
-    });
+    if (expected === picked)
+      expect(client.send.mock.calls[0]?.[2]).toMatchObject({
+        input: { patch: { importClientPreferences: { voiceAudioChoice: picked } } },
+      });
+    else expect(client.send).not.toHaveBeenCalled();
     expect(getClientSettings().voiceAudioChoice).toEqual(expected);
     expect(clientPersistence.clearMigratedClientSettings).toHaveBeenCalledOnce();
   });

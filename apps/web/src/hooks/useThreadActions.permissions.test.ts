@@ -230,7 +230,15 @@ vi.mock("../components/ui/toast", () => ({
   },
 }));
 vi.mock("./useHandleNewThread", () => ({ useNewThreadHandler: () => async () => {} }));
+const shared = vi.hoisted(() => ({ expandedSections: {} as Record<string, boolean> }));
 vi.mock("./useSettings", () => ({
+  getClientSettings: () => shared,
+  saveSharedPreference: (
+    key: keyof typeof shared,
+    next: (current: Record<string, boolean>) => Record<string, boolean>,
+  ) => {
+    shared[key] = next(shared[key]);
+  },
   useClientSettings: (select: (settings: unknown) => unknown) =>
     select({
       sidebarThreadSortOrder: "createdAt",
