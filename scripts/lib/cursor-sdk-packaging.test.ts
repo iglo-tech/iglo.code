@@ -70,16 +70,13 @@ async function stagePackage(name: string, from: string, destination: string): Pr
 }
 
 async function stageProbe(scratch: string): Promise<string> {
-  for (let parent = NodePath.dirname(scratch); ; parent = NodePath.dirname(parent)) {
-    assert.isFalse(NodeFS.existsSync(NodePath.join(parent, "node_modules")));
-    if (parent === NodePath.dirname(parent)) break;
-  }
   const entry = NodePath.join(scratch, "probe.mjs");
   const output = NodePath.join(scratch, "package");
   await NodeFSP.writeFile(
     entry,
     `
     import assert from 'node:assert/strict';
+    import { createRequire } from 'node:module';
     import { loadCursorSdk } from ${JSON.stringify(NodePath.join(repoRoot, "packages/provider-cursor/src/server/sdk.ts"))};
     const { Cursor } = loadCursorSdk();
     for (const [operation, request] of [
@@ -94,6 +91,7 @@ async function stageProbe(scratch: string): Promise<string> {
       });
     }
     console.log('Cursor catalog chunks loaded; empty keys rejected locally');
+    for (const file of Object.keys(createRequire(process.execPath).cache)) console.log('loaded ' + file);
   `,
   );
   await build({
@@ -146,6 +144,14 @@ async function runProbe(scratch: string, output: string): Promise<void> {
     timeout: 30_000,
   });
   assert.include(stdout, "Cursor catalog chunks loaded; empty keys rejected locally");
+  // Resolution also searches every parent of the temp folder, where other processes leave packages.
+  const loaded = stdout.match(/(?<=^loaded ).+$/gm) ?? [];
+  const installed = NodePath.join(await NodeFSP.realpath(output), "node_modules") + NodePath.sep;
+  assert.include(loaded, NodePath.join(installed, "@cursor/sdk/dist/bundled/index.js"));
+  assert.deepEqual(
+    loaded.filter((file) => !file.startsWith(installed)),
+    [],
+  );
 }
 
 it.effect("loads packaged Cursor catalog chunks without credentials or checkout dependencies", () =>

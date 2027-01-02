@@ -65,11 +65,16 @@ import { cursorWorkspaceMcpServers } from "./workspaceMcpServers.ts";
 // stays bound for the whole file: a released port can be taken by another test process.
 const cursorBackendServer = await vi.hoisted(async () => {
   const NodeHttp = await import("node:http");
+  const NodeFS = await import("node:fs");
   const server = NodeHttp.createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   server.unref();
   const address = server.address();
   process.env.CURSOR_BACKEND_URL = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}`;
+  // No test here runs a command, so the SDK only needs a helper that starts. The real one cannot on
+  // hosts that block its sandbox, such as Ubuntu with AppArmor.
+  const helper = "/usr/bin/true";
+  if (NodeFS.existsSync(helper)) process.env.CURSOR_SDK_SANDBOX_BINARY = helper;
   return server;
 });
 
