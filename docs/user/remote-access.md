@@ -34,7 +34,7 @@ To require pairing for everyone, turn off **Settings → Sharing & access → Tr
 
 ### Install it as an app
 
-On a phone or tablet, iglo.code offers to install itself when the browser supports it over HTTPS. On iPhone and iPad it shows the **Add to Home Screen** steps instead. If you chose **Not now**, or to install it on a computer, use **Settings → About → Install app**. The row is missing when the app is already installed or the browser can't install it from the page.
+On a phone or tablet, iglo.code offers to install itself when the browser supports it over HTTPS. On iPhone and iPad it shows the **Add to Home Screen** steps instead. If you chose **Not now**, or to install it on a computer, use **Settings → About → Install app**. The row is missing inside the installed app and in browsers that can't install it from the page.
 
 ### Reach one machine several ways
 
