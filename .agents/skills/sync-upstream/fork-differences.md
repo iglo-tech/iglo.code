@@ -940,7 +940,11 @@ current when an authorized change replaces a decision.
   the active native session and model to skip generation and rotation when its reported cache
   expiry is later than the effective retry time. `/compact` follows the same rule at turn start,
   whoever sent it: on a warm cache the thread's own provider compacts, unless it cannot compact
-  natively or its usage limit is reached. Decide from the reported expiry, never from
+  natively or its usage limit is reached. A provider that reports no expiry gets one from the table in
+  [promptCacheEstimate.ts](../../../apps/server/src/orchestration-v2/promptCacheEstimate.ts), counted
+  from its last request at read time and never stored. Only `/compact` and idle compaction use the
+  estimate; quota recovery, its checkpoints, restarted compactions and the when-you-return check
+  still need a reported expiry. Decide from the expiry, never from
   `idleCompaction`, because context rotation sends that label in any cache state. When the limit
   refuses a native compaction, the quota worker repeats it once as a `limit-compact:` message that
   always takes the auxiliary model; a second failure gets the ordinary recovery. Claude verifies aliases and context-window suffixes
@@ -1027,12 +1031,13 @@ current when an authorized change replaces a decision.
   and [IdleCompactionService.ts](../../../apps/server/src/orchestration-v2/IdleCompactionService.ts)
   accept any driver in `driverCompactsNatively`
   ([ForkCompactionSupport.ts](../../../apps/server/src/orchestration-v2/ForkCompactionSupport.ts))
-  that reports `promptCacheExpiresAt`, instead of only `claudeAgent`, and
+  that reports `promptCacheExpiresAt` or has an estimated cache lifetime of at least 30 minutes,
+  instead of only `claudeAgent`, and
   `start()` re-arms waits from persisted usage through
   [ForkThreadRearm.ts](../../../apps/server/src/orchestration-v2/ForkThreadRearm.ts)
   (threads updated in the last two hours, at most 100, four at a time; the
   context-ratio check is awaited so the limit throttles its compactions). The
-  only change inside `idleCompactionWindow` is its driver check. Upstream PR #27926
+  only changes inside `idleCompactionWindow` are its driver check and the estimated expiry. Upstream PR #27926
   re-arms after restart too; prefer its mechanism when it lands and drop ours.
 - **Live quota recovery.** Keep recovery tied to the failed run, with its original reset as a fallback. The host tracks provider and hub updates, polls waiting instances even without a browser lease, and projects the deadline and any owned snooze to linked clients. Preserve explicit cancellations, the refusal backoff and manual snoozes.
   Upstream's own early resume (#71079, in `UsageLimitRecoveryWorker`, `usageLimitRecovery.ts` and

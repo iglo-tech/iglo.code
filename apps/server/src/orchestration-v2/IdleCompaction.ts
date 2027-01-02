@@ -78,10 +78,10 @@ export type IdleCompactionRecords = Pick<
 >;
 
 /**
- * When an idle Claude thread should compact, or null when it should not. The
- * window ends when the prompt cache of Claude's last request expires (1h on
- * subscriptions, 5m on API keys); compacting after that pays a full uncached
- * read.
+ * When an idle thread should compact, or null when it should not. The window
+ * ends when the prompt cache of its last request expires (for Claude, 1h on
+ * subscriptions and 5m on API keys); compacting after that pays a full uncached
+ * read. `estimatedEndMs` stands in for a provider that reports no expiry.
  */
 export function idleCompactionWindow(
   {
@@ -95,6 +95,7 @@ export function idleCompactionWindow(
     contextTransfers,
   }: IdleCompactionRecords,
   nowMs: number,
+  estimatedEndMs?: number,
 ): {
   readonly runId: (typeof runs)[number]["id"];
   readonly startMs: number;
@@ -155,7 +156,7 @@ export function idleCompactionWindow(
     return null;
   const usage = latestTokenUsage(providerTurns, providerThread.id);
   if ((usage?.usedTokens ?? 0) < MIN_CONTEXT_TOKENS) return null;
-  const endMs = promptCacheEndMs(usage);
+  const endMs = promptCacheEndMs(usage) ?? estimatedEndMs ?? null;
   if (endMs === null || nowMs >= endMs) return null;
   return {
     runId: latestRun.id,

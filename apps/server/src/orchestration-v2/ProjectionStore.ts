@@ -1188,6 +1188,15 @@ export interface ProjectionStoreV2Shape {
     readonly autoResume: boolean;
     readonly snooze: boolean;
   }) => Effect.Effect<ReadonlyArray<LimitRecoveryRow>, ProjectionStoreV2Error>;
+  /**
+   * The last model request that can have cached the context a starting, completed or failed run
+   * continues: same native session and model. A provider that reports an expiry sets
+   * `reportedExpiryMs`; `lastRequestMs` is unset once a later compaction replaced that context.
+   */
+  readonly getPromptCacheSample: (
+    threadId: ThreadId,
+    runId: RunId,
+  ) => Effect.Effect<PromptCacheSample | undefined, ProjectionStoreV2Error>;
   /** Reported cache expiry for the native session and model of a starting or failed run. */
   readonly getPromptCacheExpiry: (
     threadId: ThreadId,
@@ -2103,6 +2112,15 @@ const PROVIDER_TURN_USAGE_UPDATED_AT = `(CASE
   WHEN lower(json_extract(payload_json, '$.tokenUsage.updatedAt')) = 'now' THEN NULL
   ELSE julianday(json_extract(payload_json, '$.tokenUsage.updatedAt'))
 END)`;
+
+interface PromptCacheSample {
+  readonly sourceStatus: OrchestrationV2Run["status"];
+  readonly driver: string;
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly model: string;
+  readonly reportedExpiryMs: number | undefined;
+  readonly lastRequestMs: number | undefined;
+}
 
 function parsePromptCacheExpiry(value: string | undefined) {
   const localTime = value?.match(
@@ -8356,7 +8374,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
     );
 
-    const getPromptCacheExpiry = Effect.fn("ProjectionStore.getPromptCacheExpiry")(
+    const getPromptCacheSample = Effect.fn("ProjectionStore.getPromptCacheSample")(
       function* (threadId: ThreadId, sourceRunId: RunId) {
         const [destination] = yield* sql<{
           source: string;
@@ -8375,7 +8393,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           LEFT JOIN orchestration_v2_projection_run_attempts attempt
             ON attempt.attempt_id = json_extract(source.payload_json, '$.activeAttemptId')
           WHERE source.run_id = ${sourceRunId} AND source.thread_id = ${threadId}
-            AND source.status IN ('starting', 'failed') AND provider.provider_instance_id = thread.provider_instance_id
+            AND source.status IN ('starting', 'completed', 'failed')
+            AND provider.provider_instance_id = thread.provider_instance_id
         `;
         if (!destination) return;
         const source = yield* decodeRunPayload(destination.source);
@@ -8431,11 +8450,32 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           (turn.model !== undefined && turn.model !== (cacheModel ?? source.modelSelection.model))
         )
           return;
-        return parsePromptCacheExpiry(usage?.promptCacheExpiresAt);
+        const [compaction] = yield* sql<{ found: number }>`
+          SELECT 1 AS found
+          FROM orchestration_v2_projection_runs run
+          CROSS JOIN orchestration_v2_projection_turn_items item ON item.run_id = run.run_id
+          WHERE run.thread_id = ${threadId} AND run.ordinal BETWEEN ${owner.ordinal} AND ${source.ordinal}
+            AND item.type = 'compaction' AND item.status = 'completed'
+          LIMIT 1
+        `;
+        const lastRequestMs = Date.parse(usage?.updatedAt ?? "");
+        return {
+          sourceStatus: source.status,
+          driver: provider.driver,
+          providerInstanceId: provider.providerInstanceId,
+          model: source.modelSelection.model,
+          reportedExpiryMs: parsePromptCacheExpiry(usage?.promptCacheExpiresAt),
+          lastRequestMs: compaction || !Number.isFinite(lastRequestMs) ? undefined : lastRequestMs,
+        };
       },
       (effect, threadId) =>
         sql.withTransaction(effect).pipe(Effect.mapError(controlReadError(threadId))),
     );
+
+    const getPromptCacheExpiry = (threadId: ThreadId, runId: RunId) =>
+      Effect.map(getPromptCacheSample(threadId, runId), (sample) =>
+        sample?.sourceStatus === "completed" ? undefined : sample?.reportedExpiryMs,
+      );
 
     const getLimitRecoveryWakeAt = Effect.fn("ProjectionStore.getLimitRecoveryWakeAt")(
       function* (now: DateTime.Utc) {
@@ -17057,6 +17097,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getProviderControlContext: independent(getProviderControlContext),
       getLimitRecoveryCandidates: readOnReader(getLimitRecoveryCandidates),
       getLimitRecoveryWakeAt: readOnReader(getLimitRecoveryWakeAt),
+      getPromptCacheSample: readOnReader(getPromptCacheSample),
       getPromptCacheExpiry: readOnReader(getPromptCacheExpiry),
       getRecoveryThreadIds: readOnReader(getRecoveryThreadIds),
       endDeletedThreadProviderWork,

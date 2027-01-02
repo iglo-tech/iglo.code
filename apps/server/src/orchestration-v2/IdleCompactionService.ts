@@ -12,6 +12,7 @@ import * as FiberMap from "effect/FiberMap";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -20,6 +21,7 @@ import { driverCompactsNatively } from "./ForkCompactionSupport.ts";
 import { rearmSettledThreads } from "./ForkThreadRearm.ts";
 import { idleCompactionWindow } from "./IdleCompaction.ts";
 import * as Orchestrator from "./Orchestrator.ts";
+import { estimatedIdleCacheEndMs } from "./promptCacheEstimate.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 
@@ -36,8 +38,8 @@ function nextRunInThreadMs(task: ScheduledTask, threadId: ThreadId): number | nu
 
 /**
  * Sends `/compact` to an idle thread shortly before its prompt cache expires, or right away after
- * a scheduled run when the next task to continue it runs after expiry. Any provider that reports a
- * cache expiry and can compact qualifies. Startup re-arms the wait from persisted usage (fork).
+ * a scheduled run when the next task to continue it runs after expiry. Any provider that can
+ * compact and has a reported or long enough estimated cache expiry qualifies. Startup re-arms the wait from persisted usage (fork).
  */
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -46,6 +48,7 @@ export const make = Effect.gen(function* () {
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
   const backgroundCompactions = yield* BackgroundCompactions;
   const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const providers = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
 
   /** When the task behind this message next continues the thread, or null to not compact for it. */
   const scheduledContinuation = Effect.fn("IdleCompactionService.scheduledContinuation")(function* (
@@ -149,8 +152,16 @@ export const make = Effect.gen(function* () {
           run = latestRun;
           continue;
         }
+        const estimatedEndMs = yield* estimatedIdleCacheEndMs({
+          projections,
+          providers,
+          threadId,
+          runId: run.id,
+          driver,
+          modelSelection: records.thread.modelSelection,
+        });
         const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-        const window = idleCompactionWindow(records, nowMs);
+        const window = idleCompactionWindow(records, nowMs, estimatedEndMs);
         if (window?.runId !== run.id) return;
         // The next scheduled run would miss the cache, so compact while it is warm, unless
         // this run's own native background work is still running.

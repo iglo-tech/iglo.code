@@ -216,6 +216,7 @@ import {
 } from "./CommandPolicy.ts";
 import { CommandReceiptStoreV2, type CommandReceiptV2 } from "./CommandReceiptStore.ts";
 import { idleCompactionWindow, isStaleReturnCompaction } from "./IdleCompaction.ts";
+import { estimatedIdleCacheEndMs } from "./promptCacheEstimate.ts";
 import {
   ContextHandoffServiceV2,
   isHandoffSourceRun,
@@ -10059,7 +10060,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
     }
     if (!isContextLimitCompaction(message)) {
-      return idleCompactionWindow(projection, nowMs) !== null;
+      const latestRun = latestExecutedRun(projection.runs);
+      const providerThread = projection.providerThreads.find(
+        ({ id }) => id === projection.thread.activeProviderThreadId,
+      );
+      const estimatedEndMs =
+        latestRun && providerThread
+          ? yield* estimatedIdleCacheEndMs({
+              projections: projectionStore,
+              providers: Option.fromUndefinedOr(limitProviders),
+              threadId: command.threadId,
+              runId: latestRun.id,
+              driver: providerThread.driver,
+              modelSelection: projection.thread.modelSelection,
+            }).pipe(Effect.orElseSucceed(() => undefined))
+          : undefined;
+      return idleCompactionWindow(projection, nowMs, estimatedEndMs) !== null;
     }
     const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
     const threshold = settings.contextRotationRatio;

@@ -35,6 +35,7 @@ import * as Fiber from "effect/Fiber";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
@@ -261,10 +262,16 @@ function seedEventsFromRecords(
   ];
 }
 
-function compactionDispatchLayer(...drivers: ReadonlyArray<"codex" | "claudeAgent">) {
+function compactionDispatchLayer(...drivers: ReadonlyArray<string>) {
   const settings = {
     idleCompaction: "beforeCacheExpires",
     backgroundCompactionEnabled: true,
+    providerInstances: Object.fromEntries(
+      drivers.map((driver) => [
+        ProviderInstanceId.make(driver),
+        { driver: ProviderDriverKind.make(driver), enabled: true, config: {} },
+      ]),
+    ),
   } as const;
   const adapters = drivers.map((driver) => ({
     instanceId: ProviderInstanceId.make(driver),
@@ -576,6 +583,128 @@ describe("IdleCompactionService", () => {
         expect(dispatches).toBe(test.reads);
       });
     },
+  );
+
+  it.effect.each([
+    { driver: "codex", model: "gpt-6.3-astra", authType: "chatgpt", compactsAtMinute: 58 },
+    { driver: "codex", model: "gpt-6.3-astra", authType: "apiKey", compactsAtMinute: 28 },
+    { driver: "opencode", model: "opencode-go/deepseek-v4.1-flash", compactsAtMinute: 58 },
+    // Estimated at five minutes, which is too short to spend a request on.
+    { driver: "pi", model: "claude-opus-5-5", compactsAtMinute: null },
+    // Claude reports its expiry, so a sample without one stays unknown.
+    { driver: "claudeAgent", model: "claude-opus-5-6", compactsAtMinute: null },
+  ] as const)(
+    "compacts an idle $driver thread without a reported expiry at minute $compactsAtMinute",
+    (test) =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const base = records({ driver: test.driver });
+        const attemptId = RunAttemptId.make("attempt-1");
+        const nativeThreadRef = {
+          driver: ProviderDriverKind.make(test.driver),
+          nativeId: "native-thread",
+          strength: "strong" as const,
+        };
+        const selection = { ...base.thread.modelSelection, model: test.model };
+        const run = { ...base.runs[0]!, modelSelection: selection, activeAttemptId: attemptId };
+        const turn = { ...base.providerTurns[0]!, runAttemptId: attemptId, nativeThreadRef };
+        const data: IdleCompactionRecords = {
+          ...base,
+          thread: { ...base.thread, modelSelection: selection },
+          runs: [run],
+          providerThreads: [{ ...base.providerThreads[0]!, nativeThreadRef }],
+          providerTurns: [turn],
+        };
+        const layerProviders = Layer.effect(
+          ProviderRegistry.ProviderRegistry,
+          Effect.map(ProviderRegistry.ProviderRegistry, (empty) =>
+            ProviderRegistry.ProviderRegistry.of({
+              ...empty,
+              getProviders: Effect.succeed([
+                {
+                  instanceId: run.providerInstanceId,
+                  driver: nativeThreadRef.driver,
+                  enabled: true,
+                  installed: true,
+                  version: "1",
+                  status: "ready",
+                  auth: {
+                    status: "authenticated",
+                    type: "authType" in test ? test.authType : undefined,
+                  },
+                  checkedAt: DateTime.formatIso(at()),
+                  models: [],
+                  slashCommands: [],
+                  skills: [],
+                },
+              ]),
+            }),
+          ),
+        ).pipe(Layer.provide(ProviderRegistry.layerEmpty));
+        const done = yield* Deferred.make<void>();
+        const tracer = Tracer.make({
+          span(options) {
+            const span = new Tracer.NativeSpan(options);
+            const end = span.end.bind(span);
+            span.end = (...args) => {
+              end(...args);
+              if (span.name === "IdleCompactionService.compactWhenDue")
+                Deferred.doneUnsafe(done, Effect.void);
+            };
+            return span;
+          },
+        });
+        yield* Effect.gen(function* () {
+          const sink = yield* EventSink.EventSinkV2;
+          const store = yield* ProjectionStore.ProjectionStoreV2;
+          yield* sink.write({
+            events: [
+              ...seedEventsFromRecords(data, "estimate"),
+              {
+                id: EventId.make("estimate:attempt"),
+                type: "run-attempt.created",
+                threadId,
+                runId,
+                occurredAt: at(),
+                payload: {
+                  id: attemptId,
+                  runId,
+                  attemptOrdinal: 1,
+                  rootNodeId: turn.nodeId,
+                  providerInstanceId: run.providerInstanceId,
+                  providerThreadId,
+                  providerTurnId: turn.id,
+                  reason: "initial",
+                  status: "completed",
+                  startedAt: at(-MINUTE_MS),
+                  completedAt: at(),
+                },
+              },
+            ],
+          });
+          const service = yield* IdleCompactionService.make;
+          yield* service.start();
+          const runCount = Effect.map(
+            store.getThreadProjection(threadId),
+            ({ runs }) => runs.length,
+          );
+          yield* settleStartupRearm;
+          yield* TestClock.adjust(((test.compactsAtMinute ?? 58) - 1) * MINUTE_MS);
+          expect(yield* runCount).toBe(1);
+          yield* TestClock.adjust(2 * MINUTE_MS);
+          yield* Deferred.await(done);
+          expect(yield* runCount).toBe(test.compactsAtMinute === null ? 1 : 2);
+        }).pipe(
+          Effect.scoped,
+          Effect.withTracer(tracer),
+          Effect.provide(
+            Layer.mergeAll(
+              compactionDispatchLayer(test.driver),
+              scheduledTaskLookupLayer(new Map()),
+            ).pipe(Layer.provideMerge(layerProviders)),
+          ),
+        );
+      }),
   );
 
   it.effect("keeps the latest run's compaction when an earlier run reports completed again", () =>
