@@ -1191,7 +1191,7 @@ export interface ProjectionStoreV2Shape {
   /**
    * The last model request that can have cached the context a starting, completed or failed run
    * continues: same native session and model. A provider that reports an expiry sets
-   * `reportedExpiryMs`; `lastRequestMs` is unset once a later compaction replaced that context.
+   * `reportedExpiryMs`. Otherwise `lastRequestMs` is set, unless a compaction replaced that context.
    */
   readonly getPromptCacheSample: (
     threadId: ThreadId,
@@ -2114,7 +2114,6 @@ const PROVIDER_TURN_USAGE_UPDATED_AT = `(CASE
 END)`;
 
 interface PromptCacheSample {
-  readonly sourceStatus: OrchestrationV2Run["status"];
   readonly driver: string;
   readonly providerInstanceId: ProviderInstanceId;
   readonly model: string;
@@ -8374,14 +8373,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
     );
 
-    const getPromptCacheSample = Effect.fn("ProjectionStore.getPromptCacheSample")(
-      function* (threadId: ThreadId, sourceRunId: RunId) {
-        const [destination] = yield* sql<{
-          source: string;
-          provider: string;
-          selection: string | null;
-          source_native_id: string | null;
-        }>`
+    const readPromptCacheUsage = Effect.fnUntraced(function* (
+      threadId: ThreadId,
+      sourceRunId: RunId,
+    ) {
+      const [destination] = yield* sql<{
+        source: string;
+        provider: string;
+        selection: string | null;
+        source_native_id: string | null;
+      }>`
           SELECT source.payload_json AS source, provider.payload_json AS provider,
             json_extract(thread.payload_json, '$.modelSelection') AS selection,
             json_extract(attempt.payload_json, '$.nativeThreadId') AS source_native_id
@@ -8396,30 +8397,30 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             AND source.status IN ('starting', 'completed', 'failed')
             AND provider.provider_instance_id = thread.provider_instance_id
         `;
-        if (!destination) return;
-        const source = yield* decodeRunPayload(destination.source);
-        const provider = yield* decodeProviderThreadPayload(destination.provider);
-        const nativeId = provider.nativeThreadRef?.nativeId;
-        const selection = decodeStoredModelSelection(destination.selection);
-        if (
-          !nativeId ||
-          provider.nativeThreadRef?.driver !== provider.driver ||
-          provider.status === "closed" ||
-          provider.status === "archived" ||
-          provider.status === "error" ||
-          source.providerInstanceId !== provider.providerInstanceId ||
-          (destination.source_native_id !== null && destination.source_native_id !== nativeId) ||
-          selection._tag === "None" ||
-          !modelSelectionsEqual(source.modelSelection, selection.value)
-        )
-          return;
-        // A failed request may have no sample. Read the last sampled root turn before checking
-        // its native identity, model and expiry so older evidence can't replace that measurement.
-        const [sample] = yield* sql<{
-          turn: string;
-          owner: string;
-          attempt_native_id: string | null;
-        }>`
+      if (!destination) return;
+      const source = yield* decodeRunPayload(destination.source);
+      const provider = yield* decodeProviderThreadPayload(destination.provider);
+      const nativeId = provider.nativeThreadRef?.nativeId;
+      const selection = decodeStoredModelSelection(destination.selection);
+      if (
+        !nativeId ||
+        provider.nativeThreadRef?.driver !== provider.driver ||
+        provider.status === "closed" ||
+        provider.status === "archived" ||
+        provider.status === "error" ||
+        source.providerInstanceId !== provider.providerInstanceId ||
+        (destination.source_native_id !== null && destination.source_native_id !== nativeId) ||
+        selection._tag === "None" ||
+        !modelSelectionsEqual(source.modelSelection, selection.value)
+      )
+        return;
+      // A failed request may have no sample. Read the last sampled root turn before checking
+      // its native identity, model and expiry so older evidence can't replace that measurement.
+      const [sample] = yield* sql<{
+        turn: string;
+        owner: string;
+        attempt_native_id: string | null;
+      }>`
           SELECT turn.payload_json AS turn, owner.payload_json AS owner,
             json_extract(attempt.payload_json, '$.nativeThreadId') AS attempt_native_id
           FROM orchestration_v2_projection_provider_turns turn
@@ -8436,46 +8437,62 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             turn.ordinal DESC
           LIMIT 1
         `;
-        if (!sample) return;
-        const owner = yield* decodeRunPayload(sample.owner);
-        const turn = yield* decodeProviderTurnPayload(sample.turn);
-        const usage = turn.tokenUsage;
-        const cacheModel = usage?.promptCacheModel;
-        if (
-          owner.providerInstanceId !== source.providerInstanceId ||
-          (turn.nativeThreadRef?.nativeId ?? sample.attempt_native_id) !== nativeId ||
-          (turn.nativeThreadRef?.driver ?? provider.driver) !== provider.driver ||
-          !modelSelectionsEqual(owner.modelSelection, source.modelSelection) ||
-          cacheModel === null ||
-          (turn.model !== undefined && turn.model !== (cacheModel ?? source.modelSelection.model))
-        )
-          return;
+      if (!sample) return;
+      const owner = yield* decodeRunPayload(sample.owner);
+      const turn = yield* decodeProviderTurnPayload(sample.turn);
+      const usage = turn.tokenUsage;
+      const cacheModel = usage?.promptCacheModel;
+      if (
+        owner.providerInstanceId !== source.providerInstanceId ||
+        (turn.nativeThreadRef?.nativeId ?? sample.attempt_native_id) !== nativeId ||
+        (turn.nativeThreadRef?.driver ?? provider.driver) !== provider.driver ||
+        !modelSelectionsEqual(owner.modelSelection, source.modelSelection) ||
+        cacheModel === null ||
+        (turn.model !== undefined && turn.model !== (cacheModel ?? source.modelSelection.model))
+      )
+        return;
+      return { source, owner, provider, usage };
+    });
+
+    const getPromptCacheSample = Effect.fn("ProjectionStore.getPromptCacheSample")(
+      function* (threadId: ThreadId, runId: RunId) {
+        const read = yield* readPromptCacheUsage(threadId, runId);
+        if (!read) return;
+        const { source, owner, provider, usage } = read;
+        const sample = {
+          driver: provider.driver,
+          providerInstanceId: provider.providerInstanceId,
+          model: source.modelSelection.model,
+          reportedExpiryMs: parsePromptCacheExpiry(usage?.promptCacheExpiresAt),
+        };
+        const lastRequestMs = Date.parse(usage?.updatedAt ?? "");
+        if (sample.reportedExpiryMs !== undefined || !Number.isFinite(lastRequestMs))
+          return { ...sample, lastRequestMs: undefined };
+        // `inline_work_output >= 0` selects the partial run index; without it this scans every item.
         const [compaction] = yield* sql<{ found: number }>`
           SELECT 1 AS found
           FROM orchestration_v2_projection_runs run
           CROSS JOIN orchestration_v2_projection_turn_items item ON item.run_id = run.run_id
           WHERE run.thread_id = ${threadId} AND run.ordinal BETWEEN ${owner.ordinal} AND ${source.ordinal}
             AND item.type = 'compaction' AND item.status = 'completed'
+            AND item.inline_work_output >= 0
           LIMIT 1
         `;
-        const lastRequestMs = Date.parse(usage?.updatedAt ?? "");
-        return {
-          sourceStatus: source.status,
-          driver: provider.driver,
-          providerInstanceId: provider.providerInstanceId,
-          model: source.modelSelection.model,
-          reportedExpiryMs: parsePromptCacheExpiry(usage?.promptCacheExpiresAt),
-          lastRequestMs: compaction || !Number.isFinite(lastRequestMs) ? undefined : lastRequestMs,
-        };
+        return { ...sample, lastRequestMs: compaction ? undefined : lastRequestMs };
       },
       (effect, threadId) =>
         sql.withTransaction(effect).pipe(Effect.mapError(controlReadError(threadId))),
     );
 
-    const getPromptCacheExpiry = (threadId: ThreadId, runId: RunId) =>
-      Effect.map(getPromptCacheSample(threadId, runId), (sample) =>
-        sample?.sourceStatus === "completed" ? undefined : sample?.reportedExpiryMs,
-      );
+    const getPromptCacheExpiry = Effect.fn("ProjectionStore.getPromptCacheExpiry")(
+      function* (threadId: ThreadId, runId: RunId) {
+        const read = yield* readPromptCacheUsage(threadId, runId);
+        if (!read || read.source.status === "completed") return;
+        return parsePromptCacheExpiry(read.usage?.promptCacheExpiresAt);
+      },
+      (effect, threadId) =>
+        sql.withTransaction(effect).pipe(Effect.mapError(controlReadError(threadId))),
+    );
 
     const getLimitRecoveryWakeAt = Effect.fn("ProjectionStore.getLimitRecoveryWakeAt")(
       function* (now: DateTime.Utc) {

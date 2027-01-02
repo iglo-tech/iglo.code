@@ -4526,6 +4526,10 @@ it.effect.each([
   { scenario: "codex-recent", compactedBy: "native", codex: "chatgpt", idleMinutes: 59 },
   { scenario: "codex-old", compactedBy: "auxiliary", codex: "chatgpt", idleMinutes: 61 },
   { scenario: "codex-api-key", compactedBy: "auxiliary", codex: "apiKey", idleMinutes: 31 },
+  // An unknown sign-in gets the five-minute default.
+  { scenario: "default-recent", compactedBy: "native", codex: "gcp", idleMinutes: 4 },
+  { scenario: "default-old", compactedBy: "auxiliary", codex: "gcp", idleMinutes: 6 },
+  { scenario: "codex-model-changed", compactedBy: "auxiliary", codex: "chatgpt", idleMinutes: 1 },
   { scenario: "codex-compacted", compactedBy: "auxiliary", codex: "chatgpt", idleMinutes: 1 },
   {
     scenario: "codex-reported-longer",
@@ -4740,6 +4744,9 @@ it.effect.each([
           text,
           attachments: [],
           dispatchMode: { type: "start_immediately" },
+          ...(scenario === "codex-model-changed" && text === "/compact"
+            ? { modelSelection: { instanceId, model: "gpt-6-luna" } }
+            : {}),
           ...(idle
             ? {
                 createdBy: "agent",

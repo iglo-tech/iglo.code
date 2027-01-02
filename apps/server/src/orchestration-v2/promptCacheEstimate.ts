@@ -18,7 +18,11 @@ interface CacheOwner {
   readonly authType: string | undefined;
 }
 
-/** How long a prompt cache lasts after its last request, for providers that do not report it. */
+/**
+ * How long a prompt cache lasts after its last request, for providers that do not report it. A
+ * wrong guess only costs one uncached compaction. Known to run long: OpenCode 1 and Cursor stamp a
+ * turn's end rather than its last request.
+ */
 export function estimatedPromptCacheLifetimeMs({
   driver,
   model,
@@ -51,10 +55,11 @@ interface Source {
 const authTypeOf = (providers: Source["providers"], instanceId: ProviderInstanceId) =>
   Option.isNone(providers)
     ? Effect.undefined
-    : Effect.map(
-        providers.value.getProviders,
-        (list) => list.find((provider) => provider.instanceId === instanceId)?.auth.type,
-      );
+    : Effect.map(providers.value.getProviders, (list) => {
+        const auth = list.find((provider) => provider.instanceId === instanceId)?.auth;
+        // A custom endpoint has its own cache, whichever account is signed in.
+        return auth?.endpoint || auth?.endpointUnknown ? undefined : auth?.type;
+      });
 
 /** Whether the run's session still has a warm prompt cache, by its reported or estimated expiry. */
 export const isPromptCacheLikelyWarm = Effect.fn("promptCacheEstimate.isPromptCacheLikelyWarm")(
