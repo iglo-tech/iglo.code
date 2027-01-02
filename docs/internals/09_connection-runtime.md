@@ -17,6 +17,10 @@ The web client has one connection owner per environment in `packages/client-runt
 - Disconnect preserves drafts, credentials and caches. Explicit removal clears them.
   Upstream's cloud-account changes apply only to relay registrations and must never discard directly
   paired environments. Preserve explicit removals across refresh.
+- A synced draft never deletes its uploads. Dropping a reference can mean the message is being sent, so the
+  server only restarts the file's expiry and leaves removal to the sweep. New code that deletes pending uploads
+  must ask `uploadsHeldByDrafts` first.
+- Keep a draft item this client cannot open in `awaitedItems`. Leaving it out reads as removing it on every device.
 - Exclude connecting or retrying `alwaysOn: false` machines from fleet waits when another host
   can connect. Keep explicit opens and blocked connections visible.
   Missing means always on for waits. Automatic downloads require explicit true.

@@ -11,6 +11,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as SqlClient from "effect/sql/SqlClient";
 import { repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
@@ -83,6 +84,7 @@ const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
+  const sql = yield* SqlClient.SqlClient;
   const git = yield* HandoffGit.HandoffGit;
   const projects = yield* Projects.ProjectService;
   const threads = yield* Threads.ThreadManagementService;
@@ -121,6 +123,7 @@ const make = Effect.gen(function* () {
     const cleanupPendingUpload = deletePendingAttachment(attachmentId).pipe(
       Effect.provideService(ServerConfig.ServerConfig, config),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(SqlClient.SqlClient, sql),
       Effect.ignore,
       Effect.andThen(uploadOwners.forget(attachmentId)),
     );

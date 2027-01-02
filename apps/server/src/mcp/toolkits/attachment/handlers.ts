@@ -4,6 +4,7 @@ import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Hex from "effect/encoding/Hex";
 import type * as Tool from "effect/ai/Tool";
 import * as AssetSigner from "../../../assets/AssetSigner.ts";
@@ -76,6 +77,7 @@ export const layer = McpToolAccess.toLayer(
   Effect.gen(function* () {
     const sendToThread = yield* ThreadMessageIntake.makeAttachmentSender;
     const assetSigner = yield* AssetSigner.AssetSigner;
+    const sql = yield* SqlClient.SqlClient;
     const uploadOwners = yield* PendingUploadOwners.PendingUploadOwners;
     return {
       // A pending upload belongs to its caller until a send claims it, so
@@ -85,6 +87,7 @@ export const layer = McpToolAccess.toLayer(
           Effect.gen(function* () {
             const result = yield* Upload.issueAttachmentUploadUrl(input.upload).pipe(
               Effect.provideService(AssetSigner.AssetSigner, assetSigner),
+              Effect.provideService(SqlClient.SqlClient, sql),
               Effect.mapError(unavailable),
             );
             const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -111,7 +114,9 @@ export const layer = McpToolAccess.toLayer(
                 message: "Only the caller that prepared a pending upload can discard it.",
               });
             }
-            yield* Upload.deletePendingAttachment(input.attachmentId);
+            yield* Upload.deletePendingAttachment(input.attachmentId).pipe(
+              Effect.provideService(SqlClient.SqlClient, sql),
+            );
             yield* uploadOwners.forget(input.attachmentId);
             return {};
           }),

@@ -42,6 +42,10 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
+import {
+  parseThreadSegmentFromAttachmentId,
+  PENDING_ATTACHMENT_THREAD_SEGMENT,
+} from "../attachmentStore.ts";
 import { isProviderSignOutPrompt } from "../orchestration-v2/CommandPolicy.ts";
 
 type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
@@ -375,6 +379,14 @@ const requiredScopesForRpcCall = (
   }
   if (method === WS_METHODS.assetsCreateUrl) {
     const { resource } = decodeAssetCreateUrlInput(payload);
+    // An upload no message has claimed belongs to an unsent draft, which readers cannot see.
+    if (
+      resource._tag === "attachment" &&
+      parseThreadSegmentFromAttachmentId(resource.attachmentId) ===
+        PENDING_ATTACHMENT_THREAD_SEGMENT
+    ) {
+      return [AuthOrchestrationReadScope, AuthOrchestrationOperateScope];
+    }
     return [
       resource._tag === "workspace-file" ||
       resource._tag === "media-file" ||

@@ -559,6 +559,7 @@ export const migrationEntries = [
   [200, "FewerTurnItemIndexes", () => import("./Migrations/200_FewerTurnItemIndexes.ts")],
   [201, "SyncedComposerDrafts", () => import("./Migrations/201_SyncedComposerDrafts.ts")],
   [202, "ProgressWrites", () => import("./Migrations/202_ProgressWrites.ts")],
+  [203, "ComposerDraftItems", () => import("./Migrations/203_ComposerDraftItems.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

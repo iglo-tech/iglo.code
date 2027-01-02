@@ -666,11 +666,25 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return;
     }
+    // A dictation or an annotation can get here without the composer's own send checks.
+    if (
+      useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.awaitedItems.length
+    ) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: m(msg("Message not sent")),
+          description: m(msg("Part of this message is still on your other device.")),
+        }),
+      );
+      return;
+    }
     const heldForImages = directAnnotation ? null : holdComposerSend(composerDraftTarget);
     if (heldForImages) {
       if ((await heldForImages).status === "cancelled") return;
       const draftAfterHold = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
-      if (!draftAfterHold) return;
+      // Nothing leaves without a file that another device added meanwhile.
+      if (!draftAfterHold || draftAfterHold.awaitedItems.length > 0) return;
       // A dictation sent after leaving the thread carries its transcript outside the draft.
       promptAtSend = detachedOverride ? detachedOverride.prompt : draftAfterHold.prompt;
       if (sendCtx) {
