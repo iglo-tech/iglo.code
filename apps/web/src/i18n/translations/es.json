@@ -2872,6 +2872,7 @@
   "730483f0d07d3c11": "El cuadro de mensaje está ocupado; vuelve a intentarlo cuando esté listo.",
   "271a3606de81e9f3": "Los mensajes de apps necesitan un hilo iniciado.",
   "94dd8557c6472b2a": "No se pudo enviar el mensaje de la app.",
+  "718e2532f6c047c8": ["Abrir bot: ", ["title"]],
   "b0cfab8608b4fb40": ["Abrir la ejecución del flujo de trabajo: ", ["title"]],
   "06833c1a3d034eac": "Hilo de origen",
   "a3bf0c85c10be78d": "Los chats laterales no pueden iniciar chats laterales.",

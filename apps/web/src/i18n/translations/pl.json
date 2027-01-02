@@ -3327,6 +3327,7 @@
   "730483f0d07d3c11": "Kompozytor jest zajęty; spróbuj ponownie, gdy będzie gotowy.",
   "271a3606de81e9f3": "Wiadomości z aplikacji wymagają uruchomionego wątku.",
   "94dd8557c6472b2a": "Nie udało się wysłać wiadomości aplikacji.",
+  "718e2532f6c047c8": ["Otwórz bota: ", ["title"]],
   "b0cfab8608b4fb40": ["Otwórz uruchomienie przepływu pracy: ", ["title"]],
   "06833c1a3d034eac": "Wątek źródłowy",
   "a3bf0c85c10be78d": "Czaty boczne nie mogą uruchamiać czatów bocznych.",

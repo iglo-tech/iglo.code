@@ -2898,6 +2898,7 @@
   "730483f0d07d3c11": "La zone de saisie est occupée ; réessayez quand elle sera prête.",
   "271a3606de81e9f3": "Les messages des apps nécessitent un fil démarré.",
   "94dd8557c6472b2a": "Impossible d’envoyer le message de l’app.",
+  "718e2532f6c047c8": ["Ouvrir le bot : ", ["title"]],
   "b0cfab8608b4fb40": ["Ouvrir l’exécution du workflow : ", ["title"]],
   "06833c1a3d034eac": "Fil source",
   "a3bf0c85c10be78d": "Les discussions annexes ne peuvent pas lancer de discussions annexes.",

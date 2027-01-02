@@ -27,6 +27,7 @@ implementation-level sync checklist and [docs/user](../../docs/user/) for user g
 ## Bots dashboard
 
 - **Explicit-only cards.** Dashboard cards are created only via `bot_card_post`. Never auto-post plain assistant turns, progress updates, or internal coordination as `reply` or `result:*` cards.
+- **Answer where the user writes.** A message typed in a bot's thread is answered in that thread. A `reply` card would repeat it on the dashboard as a separate item.
 - **Plain-language cards without GitHub links.** Visible card text must explain changes and trade-offs in plain language without pull request/issue numbers or GitHub links (enforced before posting to Fleet).
 - **Unified thread UX.** Bot composer, full attachments, and Browser Preview share components and behavior with regular threads rather than maintaining stripped-down copies.
 

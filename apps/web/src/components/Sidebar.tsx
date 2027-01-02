@@ -603,10 +603,11 @@ function useWorkingBotThreads(
   threads: readonly EnvironmentThreadShell[],
   botIds: ReadonlySet<string>,
   snoozeClock: number,
+  openThreadKey: string | null,
 ) {
   const [resetClock, setResetClock] = useState(0);
   const workers = botIds.size
-    ? selectWorkingBotThreads(threads, botIds, Math.max(snoozeClock, resetClock))
+    ? selectWorkingBotThreads(threads, botIds, Math.max(snoozeClock, resetClock), openThreadKey)
     : [];
   // An unsnoozed reset can expire before a linked worker's reset, with no shell event.
   let nextReset: number | null = null;
@@ -1360,7 +1361,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (nextCardWake !== null && cardWakeDue) refreshBotCards();
   }, [cardWakeDue, nextCardWake, refreshBotCards]);
   const openByBotId = Map.groupBy(cardsFor(botCards, "open", activeBotIds), (card) => card.botId);
-  const workingBotThreads = useWorkingBotThreads(rawThreads, activeBotIds, attentionWakeClock);
+  const workingBotThreads = useWorkingBotThreads(
+    rawThreads,
+    activeBotIds,
+    attentionWakeClock,
+    routeThreadKey,
+  );
   const workingByBotId = Map.groupBy(workingBotThreads, (worker) => worker.botId);
   const botsWorking = workingBotThreads.some((worker) => worker.working);
   const botWorkingProjectKeys = collectWorkingBotProjectKeys(workingBotThreads, bots, scopeGroups);

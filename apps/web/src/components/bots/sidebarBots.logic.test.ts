@@ -13,6 +13,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { describe, expect, it } from "vite-plus/test";
 import { bot, card } from "../../../test/fixtures/botFixtures";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
@@ -212,6 +213,15 @@ it("groups working descendants under visible workers in latest activity order", 
     },
   ]);
   expect(selectWorkingBotThreads([idle, local, ordinary], new Set([bot.id]))).toEqual([]);
+  for (const open of [{ ...idle, settledOverride: "settled" as const }, idle, local])
+    expect(
+      selectWorkingBotThreads(
+        [open === local ? idle : open, local, ordinary],
+        new Set([bot.id]),
+        0,
+        scopedThreadKey(scopeThreadRef(open.environmentId, open.id)),
+      ),
+    ).toMatchObject([{ thread: { id: idle.id }, working: false, issue: null }]);
 });
 
 it("counts a direct subagent once and includes its separately launched child", () => {
