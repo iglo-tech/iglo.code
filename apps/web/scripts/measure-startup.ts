@@ -115,7 +115,10 @@ async function startTlsFront(directory: string, upstream: { host: string; port: 
 /** Holds bytes in both directions, and the first ones a round trip longer for the TCP handshake. */
 async function startDelay(target: number) {
   const delay = { rtt: 0 };
+  const open = new Set<NodeNet.Socket>();
   const server = NodeNet.createServer((client) => {
+    open.add(client);
+    client.on("close", () => open.delete(client));
     const { rtt } = delay;
     const socket = NodeNet.connect(target, "127.0.0.1");
     const openedAt = performance.now() + rtt;
@@ -130,7 +133,12 @@ async function startDelay(target: number) {
     pipe(client, socket);
     pipe(socket, client);
   });
-  return { delay, port: await listen(server) };
+  /** The browser would reuse a connection of the last visit, with the delay that one had. */
+  const startDelaying = (rtt: number) => {
+    delay.rtt = rtt;
+    for (const client of open) client.destroy();
+  };
+  return { startDelaying, port: await listen(server) };
 }
 
 interface Marks {
@@ -245,7 +253,7 @@ async function openServer(pairingUrl: URL, threadPath: string) {
     host: pairingUrl.hostname,
     port: Number(pairingUrl.port || 80),
   });
-  const { delay, port } = await startDelay(front.port);
+  const { startDelaying, port } = await startDelay(front.port);
   const origin = `https://localhost:${port}`;
   const executablePath = process.env.T3_WEB_REGRESSION_BROWSER;
   const context = await chromium.launchPersistentContext(NodePath.join(scratch, "profile"), {
@@ -269,7 +277,7 @@ async function openServer(pairingUrl: URL, threadPath: string) {
   await pairing.close();
   // Chromium writes its compiled-code cache over the first few visits.
   for (let index = 0; index < 2; index++) await visit(context, url, 1, false);
-  return { name: pairingUrl.host, context, delay, url, close };
+  return { name: pairingUrl.host, context, startDelaying, url, close };
 }
 
 const servers = await Promise.all(
@@ -290,8 +298,8 @@ try {
     // Cold runs vary less and cost several times more.
     const runs = Math.max(1, scenario.cold ? Math.ceil(Number(args.runs) / 2) : Number(args.runs));
     for (let run = 0; run < runs; run++)
-      for (const { name, context, delay, url } of servers) {
-        delay.rtt = scenario.rtt;
+      for (const { name, context, startDelaying, url } of servers) {
+        startDelaying(scenario.rtt);
         (raw[`${scenario.name} ${name}`] ??= []).push(
           await visit(context, url, scenario.cpu, scenario.cold),
         );
