@@ -17,6 +17,10 @@ const encode = Schema.encodeSync(RememberedPrimaryJson);
 
 const readStored = Option.liftThrowable(() => browserLocalStorage().getItem(STORAGE_KEY));
 
+/** The server this origin belongs to now, which pairing or a rejected session can change. */
+export const readRememberedPrimary = (): RememberedPrimary | null =>
+  Option.getOrNull(Option.flatMap(readStored(), decode));
+
 let atStartup: RememberedPrimary | null | undefined;
 
 /**
@@ -33,7 +37,7 @@ export function rememberedPrimaryAtStartup(): RememberedPrimary | null {
       /^\/(?:pair|connect|connect-agent|approve-agent)\/*$/.test(url.pathname) ||
       getPairingTokenFromUrl(url) !== null
         ? null
-        : Option.getOrNull(Option.flatMap(readStored(), decode));
+        : readRememberedPrimary();
   }
   return atStartup;
 }

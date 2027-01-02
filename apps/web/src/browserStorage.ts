@@ -180,6 +180,9 @@ export const BROWSER_STORAGE = {
   "iglo-code:primary-environment:v1": {
     cacheOf: "Which server this origin reached last, so a page opens on its saved threads.",
   },
+  "iglo-code:last-view:v1": {
+    cacheOf: "The open chat as last drawn, for index.html to show while the app loads.",
+  },
   "iglo.code:linked-machines:v1": { cacheOf: "Machines the server is linked to." },
   "t3code:github-routing:*": {
     technical: "Trust in a paired server, bound to this browser's own connection to it.",

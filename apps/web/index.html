@@ -429,6 +429,16 @@
         color: var(--boot-foreground);
       }
 
+      #last-view {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        visibility: hidden;
+      }
+
       #boot-shell-card {
         position: relative;
         z-index: 1;
@@ -752,6 +762,74 @@
         </div>
       </div>
     </div>
+    <script>
+      // Shows the chat as it was last drawn until the app has drawn it again. See src/lastView.ts.
+      window.lastViewShown = (async () => {
+        const { pathname, search, hash } = window.location;
+        const primary = JSON.parse(
+          window.localStorage.getItem("iglo-code:primary-environment:v1") ?? "null",
+        );
+        if (!primary || window.desktopBridge || search || hash) return;
+        const result = (request) =>
+          new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+        const opening = window.indexedDB.open("iglo-code:last-view:v1", 1);
+        opening.onupgradeneeded = () => opening.result.createObjectStore("views");
+        const database = await result(opening);
+        const key = pathname === "/" ? "home" : "last";
+        const range = window.IDBKeyRange.bound([key], [key, Infinity]);
+        const [view, ...markup] = await result(
+          database.transaction("views").objectStore("views").getAll(range),
+        );
+        database.close();
+        const root = document.documentElement;
+        if (
+          !view ||
+          view.environmentId !== primary.environmentId ||
+          (view.path !== pathname && key !== "home") ||
+          view.width !== window.innerWidth ||
+          view.themeId !== root.dataset.themeId ||
+          // Only a theme's colors are saved with the page; the default ones follow the class.
+          (view.themeId && view.dark !== root.classList.contains("dark"))
+        ) {
+          return;
+        }
+        const page = document.implementation.createHTMLDocument("");
+        page.documentElement.className = root.className;
+        Object.assign(page.documentElement.dataset, root.dataset, view.rootData);
+        for (const [name, value] of view.rootVariables) {
+          page.documentElement.style.setProperty(name, value);
+        }
+        const stylesheet = page.createElement("link");
+        stylesheet.rel = "stylesheet";
+        stylesheet.href = view.stylesheet;
+        page.head.append(document.querySelector("style").cloneNode(true), stylesheet);
+        // In a document of its own, or every style change the app makes would restyle it too.
+        const frame = document.createElement("iframe");
+        frame.id = "last-view";
+        frame.inert = true;
+        frame.ariaHidden = "true";
+        // No allow-scripts: nothing in the saved markup can run.
+        frame.setAttribute("sandbox", "allow-same-origin");
+        frame.dataset.landmarks = view.landmarks.join("|");
+        frame.srcdoc = `<!doctype html>${page.documentElement.outerHTML.replace("</body>", () => `${markup.join("")}</body>`)}`;
+        document.body.append(frame);
+        await new Promise((resolve) => {
+          frame.onload = resolve;
+          setTimeout(resolve, 3_000);
+        });
+        // The server answers with this page for a stylesheet that an update removed.
+        const isStyled = frame.contentDocument.querySelector("link")?.sheet?.cssRules.length > 0;
+        if (!isStyled || !document.getElementById("boot-shell")) return frame.remove();
+        for (const scrolled of frame.contentDocument.querySelectorAll("[data-scroll-top]")) {
+          scrolled.scrollTop = Number(scrolled.dataset.scrollTop);
+        }
+        frame.style.visibility = "visible";
+        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+      })().catch(() => undefined);
+    </script>
     <script>
       const migrationPanel = document.getElementById("boot-shell-progress");
       const readMigrationProgress = window.desktopBridge?.getDatabaseMigrationProgress;

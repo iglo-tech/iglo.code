@@ -264,6 +264,9 @@ function mountUpdateButton(
 export function showBootError(error: unknown) {
   console.error("iglo.code failed to start.", error);
   const bootShell = document.getElementById("boot-shell");
+  void Promise.resolve(window.lastViewShown).then(() =>
+    document.getElementById("last-view")?.remove(),
+  );
   if (!bootShell) return;
 
   const bridge = window.desktopBridge;

@@ -13,7 +13,12 @@ for (const name of ["dispose", "asyncDispose"] as const) {
 }
 
 // Shared dev chunks need the React refresh preamble first. Catch failures before React mounts.
-export const boot = import("./main")
+// The app's first tasks would hold back the saved view for seconds. It is worth a moment's wait.
+export const boot = Promise.race([
+  window.lastViewShown,
+  new Promise((resolve) => setTimeout(resolve, 1_000)),
+])
+  .then(() => import("./main"))
   .then(({ startup }) => startup)
   .catch((error: unknown) => {
     if (!chunkLoadState.reloadScheduled) showBootError(error);

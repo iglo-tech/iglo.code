@@ -1138,6 +1138,10 @@ current when an authorized change replaces a decision.
   listed from its caches at once. Keep the pairing and approval pages and token URLs waiting, and keep a
   wrong memory going through `discardRememberedPrimary`. See
   [09_connection-runtime.md](../../../docs/internals/09_connection-runtime.md).
+- **A start shows the last chat before the app runs.** [lastView.ts](../../../apps/web/src/lastView.ts)
+  saves the rendered `#root` and an inline script in `index.html` shows it in the `#last-view`
+  frame, which `bootstrap.ts` gives a moment to paint. If upstream renames the composer, timeline row or sidebar
+  row markers, update `LANDMARKS`, or the picture stays up until its time limit.
 - **Startup JavaScript has a budget.** The web build fails when starting the app or opening a chat
   loads more than `STARTUP_JS_BUDGETS` in [vite.config.ts](../../../apps/web/vite.config.ts). After a
   sync, look for what upstream newly imports there before raising it. Clerk, the settings index and
