@@ -91,8 +91,10 @@ function causeText({ failure, run }: BotStandstill) {
   }
 }
 
-function triedText({ failure, run, resumes }: BotStandstill) {
+function triedText({ failure, run, resumes, providerOff }: BotStandstill) {
   if (resumes) return "Nothing is lost. You can also continue now on another model.";
+  if (providerOff)
+    return "Its provider is turned off in settings, so this work does not continue by itself.";
   if (run.stallRetryOfRunId !== undefined)
     return "iglo.code stopped the silent turn and tried once more on the same model. That did not finish either.";
   return failure?.code === ORCHESTRATION_V2_PROVIDER_STALLED_CODE
@@ -114,7 +116,7 @@ function stuckWorkCard(
   standstill: BotStandstill,
   done: { readonly commands: number; readonly files: number },
 ) {
-  const { thread, run, failure, resumes } = standstill;
+  const { thread, run, failure, resumes, providerOff } = standstill;
   const subject = cardSubject(thread.title);
   const since = run.completedAt ?? run.requestedAt;
   const resetAt = failure?.resetAt == null ? undefined : DateTime.make(failure.resetAt);
@@ -148,7 +150,7 @@ function stuckWorkCard(
         : setup
           ? ["Retry prepares the folder again and then starts the work."]
           : [
-              "Retry continues on the same model. You can also pick another model. Either way, the agent first checks what already took effect.",
+              `${providerOff ? "Pick another model, or turn the provider on and press Retry." : "Retry continues on the same model. You can also pick another model."} Either way, the agent first checks what already took effect.`,
             ]),
     ].join("\n\n"),
     selectionMode: "none" as const,

@@ -333,6 +333,40 @@ describe("Spec: Stuck Work Cards", () => {
     },
   );
 
+  it.effect("does not promise that limited work continues while its provider is turned off", () => {
+    const parent = Thread.ref("cards-off-parent");
+    const child = Thread.ref("cards-off-child");
+    return ownerStory(
+      botTurn(parent),
+      Story.when(Thread.delegate(parent, "Do it", { as: child })),
+      Story.turnStarts(child),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.emit(
+        Provider.turnFailed(child, {
+          class: "usage_limit",
+          code: "usage_limit",
+          message: "Usage limit reached",
+          resetInMs: 5 * 60 * 60_000,
+        }),
+      ),
+      Story.cards(([card]) => assert.match(card!.title, /^Paused by a usage limit/)),
+      Story.switchProvider("codex", false),
+      Story.advance("2 minutes"),
+      Story.cards((cards) => {
+        assert.lengthOf(cards, 1);
+        assert.match(cards[0]!.title, /^Work stopped/);
+        assert.match(cards[0]!.body, /turned off in settings/);
+        assert.notMatch(cards[0]!.body, /continues by itself/);
+      }),
+      Story.switchProvider("codex", true),
+      Story.advance("2 minutes"),
+      Story.cards((cards) => {
+        assert.lengthOf(cards, 1);
+        assert.match(cards[0]!.body, /continues by itself/);
+      }),
+    );
+  });
+
   it.effect("posts one card for a turn that never starts", () => {
     const thread = Thread.ref("cards-start");
     return ownerStory(

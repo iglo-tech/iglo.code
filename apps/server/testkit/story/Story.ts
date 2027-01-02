@@ -26,6 +26,7 @@ export const Story = {
   browserFocus: Step.browserFocus,
   cards: Step.cards,
   retryCard: Step.retryCard,
+  switchProvider: Step.switchProvider,
   dismissCard: Step.dismissCard,
   resumeQueuedRuns: Step.resumeQueuedRuns,
   closeSession: Step.closeSession,
