@@ -13420,7 +13420,7 @@
   "16f4073f92295e4f": [["count", "plural", { "one": ["Tentative de vérification des tâches ", ["count"], " fois"], "other": ["Tentative de vérification des tâches ", ["count"], " fois"] }]],
   "82a9cf7d5c8c4020": ["Tâches ", ["running"], "/", ["max"], " en cours"],
   "572f1c7f42775a59": "File de tâches",
-  "2faa7bfec17d3c06": "Limites mémoire et parts CPU appliquées par systemd",
+  "330145fb6375ad2b": "Parts CPU appliquées par systemd, la mémoire est une estimation",
   "c06fbf6a7e95fc22": "Planifié selon les estimations mémoire et CPU",
   "2e783e1ad029790f": ["File en attente : l'utilisation mémoire ", ["used"], " dépasse le seuil de ", ["limit"], "."],
   "cf663617af36cec2": "Aucune tâche en cours.",

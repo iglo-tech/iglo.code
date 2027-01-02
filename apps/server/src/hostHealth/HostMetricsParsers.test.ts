@@ -36,12 +36,14 @@ describe("Linux /proc", () => {
       "MemAvailable:    6000000 kB",
       "SwapTotal:       2000000 kB",
       "SwapFree:        1500000 kB",
+      "Zswap:            200000 kB",
     ].join("\n");
     assert.deepStrictEqual(parseLinuxMeminfo(meminfo), {
       totalBytes: 16_000_000 * 1024,
       availableBytes: 6_000_000 * 1024,
       swapTotalBytes: 2_000_000 * 1024,
       swapUsedBytes: 500_000 * 1024,
+      zswapUsedBytes: 200_000 * 1024,
     });
   });
 

@@ -39,6 +39,8 @@ export const HostMemoryMetrics = Schema.Struct({
   swapUsedBytes: NonNegativeInt,
   zramTotalBytes: Schema.optionalKey(NonNegativeInt),
   zramUsedBytes: Schema.optionalKey(NonNegativeInt),
+  /** RAM that compressed swap pages take; absent while zswap is off. */
+  zswapUsedBytes: Schema.optionalKey(NonNegativeInt),
 });
 export type HostMemoryMetrics = typeof HostMemoryMetrics.Type;
 

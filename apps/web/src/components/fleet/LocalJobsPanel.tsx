@@ -102,7 +102,7 @@ export function LocalJobsCard({ host }: { readonly host: FleetHost }) {
           <span className="whitespace-normal">
             {" "}
             {jobs.enforcement === "cgroup"
-              ? gt`Memory limits and CPU shares enforced by systemd`
+              ? gt`CPU shares enforced by systemd, memory is an estimate`
               : gt`Scheduled by memory and CPU estimates`}
           </span>
         }
@@ -428,7 +428,7 @@ function JobRow({
           </Tooltip>
           <p className="wrap-anywhere text-2xs text-muted-foreground">
             {[
-              job.memoryLimitBytes === null ? job.profile : formatBytes(job.memoryLimitBytes),
+              job.memoryLimitBytes === null ? job.profile : `~${formatBytes(job.memoryLimitBytes)}`,
               job.cpuLimitPercent === null
                 ? null
                 : gt`${{ cores: formatCpuCores(job.cpuLimitPercent) }} CPU`,

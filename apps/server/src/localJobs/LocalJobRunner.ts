@@ -140,6 +140,7 @@ interface JobRecord {
   promotedSeq: number | null;
   backfillSkips: number;
   startedAtMs?: number | undefined;
+  usedMemoryBytes?: number | undefined;
   readonly log: JobLog;
   readonly ended: Deferred.Deferred<LocalJob>;
   fiber: Fiber.Fiber<void> | null;
@@ -267,6 +268,29 @@ const make = Effect.gen(function* () {
     };
   };
 
+  const measureJobs = Effect.gen(function* () {
+    const active = running();
+    const used = yield* sandbox.measureMemory(
+      active.flatMap((record) => (record.unit === null ? [] : [record.unit])),
+    );
+    for (const record of active) {
+      const bytes = record.unit === null ? undefined : used.get(record.unit);
+      if (bytes === undefined) continue;
+      record.usedMemoryBytes = bytes;
+      record.job = {
+        ...record.job,
+        memoryPeakBytes: Math.max(record.job.memoryPeakBytes ?? 0, bytes),
+      };
+    }
+  });
+
+  const configureSlice = Effect.flatMap(readSettings, (settings) =>
+    sandbox.configureSlice({
+      cpuQuotaPercent: settings.cpuBudgetPercent,
+      memoryHighBytes: limitsOf(settings).memoryBudgetBytes,
+    }),
+  );
+
   const snapshot = Effect.flatMap(readSettings, (settings) =>
     lock.withPermits(1)(Effect.sync(() => buildSnapshot(settings))),
   );
@@ -341,7 +365,7 @@ const make = Effect.gen(function* () {
     record.stoppedBy?.by !== "agent" &&
     record.stoppedBy?.by !== "thread";
 
-  const announce = (record: JobRecord, job: LocalJob, memoryBudgetBytes: number | null) => {
+  const announce = (record: JobRecord, job: LocalJob) => {
     const delivered = Effect.sync(() => pendingWakes.delete(job.id)).pipe(
       Effect.flatMap((removed) => (removed ? publish : Effect.void)),
     );
@@ -350,7 +374,7 @@ const make = Effect.gen(function* () {
       ? PubSub.publish(completionsHub, {
           job,
           sourceRunId: record.sourceRunId,
-          report: jobReport(job, record.log, memoryBudgetBytes),
+          report: jobReport(job, record.log),
           delivered,
         })
       : delivered;
@@ -366,7 +390,6 @@ const make = Effect.gen(function* () {
     },
   ) {
     const endedAt = yield* nowIso;
-    const settings = yield* readSettings;
     const job = yield* lock.withPermits(1)(
       Effect.sync(() => {
         // A job interrupted before its fiber started is finished by `cancel` instead.
@@ -379,7 +402,7 @@ const make = Effect.gen(function* () {
     );
     if (job === null) return;
     yield* Deferred.succeed(record.ended, job);
-    yield* announce(record, job, limitsOf(settings).memoryBudgetBytes);
+    yield* announce(record, job);
   });
 
   const runJob = Effect.fn("LocalJobRunner.runJob")(function* (record: JobRecord) {
@@ -395,7 +418,6 @@ const make = Effect.gen(function* () {
     const wrapped = sandbox.wrap({
       jobId: record.job.id,
       command: record.job.command,
-      memoryBytes: record.job.memoryLimitBytes,
       cpuPercent: record.job.cpuLimitPercent,
     });
     record.unit = wrapped.unit ?? null;
@@ -484,7 +506,7 @@ const make = Effect.gen(function* () {
   /** Starts every job the machine can fit, backfilling smaller same-priority jobs safely. */
   const pump = Effect.gen(function* () {
     const settings = yield* readSettings;
-    yield* sandbox.configureSlice({ cpuQuotaPercent: settings.cpuBudgetPercent });
+    yield* configureSlice;
     const nowMs = yield* Clock.currentTimeMillis;
     const startedAt = yield* nowIso;
     // Forked under the lock, so `cancel` never sees a running job without its fiber.
@@ -516,6 +538,7 @@ const make = Effect.gen(function* () {
         const active = running().map((record) => ({
           ...reservation(record),
           startedAtMs: record.startedAtMs,
+          usedMemoryBytes: record.usedMemoryBytes,
         }));
         const { start, skipped } = selectJobsToStart(entries, active, limits);
         for (const [entry, count] of skipped) {
@@ -640,7 +663,6 @@ const make = Effect.gen(function* () {
     by: LocalJobCanceller,
   ) {
     const endedAt = yield* nowIso;
-    const settings = yield* readSettings;
     // Remove the entire thread's queue before interrupting a process can free a slot.
     const stopped = yield* lock.withPermits(1)(
       Effect.sync(() => {
@@ -656,7 +678,6 @@ const make = Effect.gen(function* () {
         return open;
       }),
     );
-    const memoryBudgetBytes = limitsOf(settings).memoryBudgetBytes;
     yield* Effect.forEach(
       stopped,
       (record) =>
@@ -664,7 +685,7 @@ const make = Effect.gen(function* () {
           if (record.job.startedAt === null) {
             const job = viewOne(record);
             yield* Deferred.succeed(record.ended, job);
-            yield* announce(record, job, memoryBudgetBytes);
+            yield* announce(record, job);
           } else if (record.fiber !== null) {
             yield* Fiber.interrupt(record.fiber);
             yield* finish(record, {
@@ -722,8 +743,7 @@ const make = Effect.gen(function* () {
   const report: LocalJobRunner["Service"]["report"] = Effect.fn("LocalJobRunner.report")(
     function* (jobId) {
       const record = yield* find(jobId);
-      const settings = yield* readSettings;
-      return jobReport(yield* get(jobId), record.log, limitsOf(settings).memoryBudgetBytes);
+      return jobReport(yield* get(jobId), record.log);
     },
   );
 
@@ -750,6 +770,10 @@ const make = Effect.gen(function* () {
       Effect.sync(() => [...records.values()].some((record) => record.job.status === "queued")),
     );
     const settings = yield* readSettings;
+    if (running().length > 0) {
+      yield* measureJobs;
+      yield* configureSlice;
+    }
     if (!waiting && settings.memoryGuardPercent === null) return;
     yield* sampleHostHealth;
     // With nothing waiting this only shows the guard tripping or clearing.

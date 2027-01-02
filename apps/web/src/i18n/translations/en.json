@@ -12818,7 +12818,7 @@
   "16f4073f92295e4f": [["count", "plural", { "one": ["Tried to check jobs ", ["count"], " time"], "other": ["Tried to check jobs ", ["count"], " times"] }]],
   "82a9cf7d5c8c4020": ["Jobs ", ["running"], "/", ["max"], " running"],
   "572f1c7f42775a59": "Job queue",
-  "2faa7bfec17d3c06": "Memory limits and CPU shares enforced by systemd",
+  "330145fb6375ad2b": "CPU shares enforced by systemd, memory is an estimate",
   "c06fbf6a7e95fc22": "Scheduled by memory and CPU estimates",
   "2e783e1ad029790f": ["Holding the queue: memory use ", ["used"], " is above the ", ["limit"], " guard."],
   "cf663617af36cec2": "No job is running.",

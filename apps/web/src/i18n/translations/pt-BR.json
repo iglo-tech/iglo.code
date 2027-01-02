@@ -13317,7 +13317,7 @@
   "16f4073f92295e4f": [["count", "plural", { "one": ["Tentou verificar as tarefas ", ["count"], " vez"], "other": ["Tentou verificar as tarefas ", ["count"], " vezes"] }]],
   "82a9cf7d5c8c4020": ["Tarefas ", ["running"], "/", ["max"], " em execução"],
   "572f1c7f42775a59": "Fila de tarefas",
-  "2faa7bfec17d3c06": "Limites de memória e cotas de CPU aplicados pelo systemd",
+  "330145fb6375ad2b": "Cotas de CPU aplicadas pelo systemd; a memória é uma estimativa",
   "c06fbf6a7e95fc22": "Agendado por estimativas de memória e CPU",
   "2e783e1ad029790f": ["Fila retida: o uso de memória ", ["used"], " está acima do limite de ", ["limit"], "."],
   "cf663617af36cec2": "Nenhuma tarefa em execução.",
