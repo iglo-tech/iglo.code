@@ -1,3 +1,4 @@
+import { openBrowserDatabase } from "~/browserStorage";
 import {
   createProjectFaviconCache,
   createProjectFaviconImageLoader,
@@ -19,7 +20,7 @@ function forget(db: IDBDatabase) {
 
 function openDatabase() {
   return (database ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+    const request = openBrowserDatabase(DATABASE_NAME, DATABASE_VERSION);
     request.addEventListener("upgradeneeded", () => {
       for (const name of request.result.objectStoreNames) {
         if (name !== STORE_NAME) request.result.deleteObjectStore(name);

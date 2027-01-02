@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import { Debouncer } from "@tanstack/react-pacer";
 import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
 import * as Schema from "effect/Schema";
@@ -5,7 +6,6 @@ import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
 
 export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
-const TAB_PROJECT_SCOPE_KEY = "t3code:sidebar-project-scope:v1";
 const LEGACY_PERSISTED_STATE_KEYS = [
   "t3code:renderer-state:v8",
   "t3code:renderer-state:v7",
@@ -33,6 +33,7 @@ export interface PersistedUiState {
 }
 
 export interface UiProjectState {
+  /** From before `expandedSections`, which takes it over once. */
   projectExpandedById: Record<string, boolean>;
   projectOrder: string[];
   sidebarProjectScopeKeys: string[];
@@ -164,10 +165,10 @@ function readPersistedState(): UiState | null {
     return initialState;
   }
   try {
-    const raw = window.localStorage.getItem(PERSISTED_STATE_KEY);
+    const raw = browserLocalStorage().getItem(PERSISTED_STATE_KEY);
     if (!raw) {
       for (const legacyKey of LEGACY_PERSISTED_STATE_KEYS) {
-        const legacyRaw = window.localStorage.getItem(legacyKey);
+        const legacyRaw = browserLocalStorage().getItem(legacyKey);
         if (!legacyRaw) {
           continue;
         }
@@ -181,32 +182,12 @@ function readPersistedState(): UiState | null {
   }
 }
 
-function writeTabProjectScope(projectKeys: readonly string[]): void {
-  try {
-    window.sessionStorage.setItem(TAB_PROJECT_SCOPE_KEY, JSON.stringify(projectKeys));
-  } catch {}
-}
-
-// Each tab keeps its own project filter across reloads. The shared copy seeds
-// new tabs and app launches, where sessionStorage starts empty.
-function readInitialState(): UiState {
-  const shared = readPersistedState() ?? initialState;
-  try {
-    const raw = window.sessionStorage.getItem(TAB_PROJECT_SCOPE_KEY);
-    if (raw !== null) {
-      return { ...shared, sidebarProjectScopeKeys: sanitizeStringArray(JSON.parse(raw)) };
-    }
-  } catch {}
-  writeTabProjectScope(shared.sidebarProjectScopeKeys);
-  return shared;
-}
-
 export function persistState(state: UiState): boolean {
   if (typeof window === "undefined") {
     return false;
   }
   try {
-    window.localStorage.setItem(
+    browserLocalStorage().setItem(
       PERSISTED_STATE_KEY,
       JSON.stringify({
         projectExpandedById: state.projectExpandedById,
@@ -229,7 +210,7 @@ export function persistState(state: UiState): boolean {
     try {
       legacyKeysCleanedUp = true;
       for (const legacyKey of LEGACY_PERSISTED_STATE_KEYS) {
-        window.localStorage.removeItem(legacyKey);
+        browserLocalStorage().removeItem(legacyKey);
       }
     } catch {}
   }
@@ -311,39 +292,6 @@ function setPullRequestMergeMethod(state: UiState, method: PullRequestMergeMetho
     : { ...state, pullRequestMergeMethod: method };
 }
 
-export function resolveProjectExpanded(
-  projectExpandedById: Readonly<Record<string, boolean>>,
-  preferenceKeys: readonly string[],
-): boolean {
-  for (const key of preferenceKeys) {
-    const expanded = projectExpandedById[key];
-    if (expanded !== undefined) {
-      return expanded;
-    }
-  }
-  return projectExpandedById[LEGACY_PROJECT_EXPANSION_DEFAULT_KEY] ?? true;
-}
-
-function setProjectExpanded(
-  state: UiState,
-  projectIds: string | readonly string[],
-  expanded: boolean,
-): UiState {
-  const ids = typeof projectIds === "string" ? [projectIds] : projectIds;
-  const nextEntries = ids.filter((projectId) => state.projectExpandedById[projectId] !== expanded);
-  if (nextEntries.length === 0) {
-    return state;
-  }
-  const projectExpandedById = { ...state.projectExpandedById };
-  for (const projectId of nextEntries) {
-    projectExpandedById[projectId] = expanded;
-  }
-  return {
-    ...state,
-    projectExpandedById,
-  };
-}
-
 type ProjectOrderGroup = {
   readonly memberProjects: ReadonlyArray<{
     readonly physicalProjectKey: string;
@@ -384,7 +332,6 @@ interface UiStateStore extends UiState {
   setDefaultAdvertisedEndpointKey: (key: string | null) => void;
   setSidebarProjectScopeKeys: (projectKeys: readonly string[]) => void;
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
-  setProjectExpanded: (projectIds: string | readonly string[], expanded: boolean) => void;
   reorderProjects: (groups: readonly ProjectOrderGroup[], from: number, to: number) => void;
 }
 
@@ -408,10 +355,6 @@ const debouncedPersistState = new Debouncer(
       ...latest,
       ...pendingPreferences,
       threadLastVisitedAtById,
-      projectExpandedById: {
-        ...latest.projectExpandedById,
-        ...pendingPreferences.projectExpandedById,
-      },
     };
     if (persistState(merged)) {
       pendingPreferences = {};
@@ -422,7 +365,7 @@ const debouncedPersistState = new Debouncer(
 );
 
 export const useUiStateStore = create<UiStateStore>((set) => ({
-  ...readInitialState(),
+  ...(readPersistedState() ?? initialState),
   markThreadVisited: (threadId, visitedAt) =>
     set((state) => {
       const next = markThreadVisited(state, threadId, visitedAt);
@@ -440,24 +383,15 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
   setSidebarProjectScopeKeys: (projectKeys) =>
     set((state) => setSidebarProjectScopeKeys(state, projectKeys)),
   setPullRequestMergeMethod: (method) => set((state) => setPullRequestMergeMethod(state, method)),
-  setProjectExpanded: (projectIds, expanded) =>
-    set((state) => setProjectExpanded(state, projectIds, expanded)),
   reorderProjects: (groups, from, to) => set((state) => reorderProjects(state, groups, from, to)),
 }));
 
 useUiStateStore.subscribe((state, previous) => {
-  if (state.projectExpandedById !== previous.projectExpandedById) {
-    const changes: Record<string, boolean> = (pendingPreferences.projectExpandedById ??= {});
-    for (const [id, expanded] of Object.entries(state.projectExpandedById)) {
-      if (expanded !== previous.projectExpandedById[id]) changes[id] = expanded;
-    }
-  }
   if (state.projectOrder !== previous.projectOrder) {
     pendingPreferences.projectOrder = state.projectOrder;
   }
   if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) {
     pendingPreferences.sidebarProjectScopeKeys = state.sidebarProjectScopeKeys;
-    writeTabProjectScope(state.sidebarProjectScopeKeys);
   }
   if (state.defaultAdvertisedEndpointKey !== previous.defaultAdvertisedEndpointKey) {
     pendingPreferences.defaultAdvertisedEndpointKey = state.defaultAdvertisedEndpointKey;

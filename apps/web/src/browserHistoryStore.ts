@@ -1,3 +1,4 @@
+import { browserLocalStorage, openBrowserDatabase } from "~/browserStorage";
 import {
   scopedProjectKey,
   scopedThreadKey,
@@ -256,7 +257,7 @@ function readLegacyHistory<Missing = PersistedBrowserHistory>(
   missing: Missing = EMPTY_PERSISTED_HISTORY as Missing,
 ): PersistedBrowserHistory | Missing {
   try {
-    const value = window.localStorage.getItem(BROWSER_HISTORY_STORAGE_KEY);
+    const value = browserLocalStorage().getItem(BROWSER_HISTORY_STORAGE_KEY);
     if (value === null) return missing;
     const parsed: { state?: unknown } | null = JSON.parse(value);
     return {
@@ -270,7 +271,7 @@ function readLegacyHistory<Missing = PersistedBrowserHistory>(
 
 function retireLegacyHistory(): void {
   try {
-    window.localStorage.removeItem(BROWSER_HISTORY_STORAGE_KEY);
+    browserLocalStorage().removeItem(BROWSER_HISTORY_STORAGE_KEY);
   } catch {
     // The browser can deny access to localStorage independently of IndexedDB.
   }
@@ -297,7 +298,7 @@ function transactLegacyHistory(update: UpdateHistory, current: PersistedBrowserH
   if (next === previous) return previous;
   const history = boundThreadMappings(previous, next);
   try {
-    window.localStorage.setItem(
+    browserLocalStorage().setItem(
       BROWSER_HISTORY_STORAGE_KEY,
       JSON.stringify({ state: history, version: 1 }),
     );
@@ -314,7 +315,7 @@ function invalidateHistoryDatabase(opening: Promise<IDBDatabase>): void {
 function openHistoryDatabase() {
   if (historyDatabase) return historyDatabase;
   const opening = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(BROWSER_HISTORY_STORAGE_KEY, 1);
+    const request = openBrowserDatabase(BROWSER_HISTORY_STORAGE_KEY, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(HISTORY_OBJECT_STORE);
     request.onsuccess = () => {
       const db = request.result;

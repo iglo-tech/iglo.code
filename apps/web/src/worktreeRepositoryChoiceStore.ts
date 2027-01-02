@@ -1,93 +1,47 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
 
-import { createTabMergedStorage } from "./lib/storage";
+import { getClientSettings, saveSharedPreference, useClientSettings } from "./hooks/useSettings";
 
-interface WorktreeRepositoryChoiceStore {
-  /** Per project, the repositories last chosen for a new worktree thread. */
-  readonly chosenByProject: Readonly<Record<string, ReadonlyArray<string>>>;
-  /** Per project, the branch its repositories start from where they have it. */
-  readonly baseBranchByProject: Readonly<Record<string, string>>;
-  readonly setBaseBranch: (
-    project: { readonly environmentId: EnvironmentId; readonly id: ProjectId },
-    baseBranch: string,
-  ) => void;
-  readonly remember: (
-    project: { readonly environmentId: EnvironmentId; readonly id: ProjectId },
-    repositoryPaths: ReadonlyArray<string>,
-  ) => void;
+interface ProjectRef {
+  readonly environmentId: EnvironmentId;
+  readonly id: ProjectId;
 }
 
-const projectKey = (project: { readonly environmentId: EnvironmentId; readonly id: ProjectId }) =>
-  `${project.environmentId}\u0000${project.id}`;
-
-const choiceStorage = createTabMergedStorage();
-
-const useWorktreeRepositoryChoiceStore = create<WorktreeRepositoryChoiceStore>()(
-  persist(
-    (set) => ({
-      chosenByProject: {},
-      baseBranchByProject: {},
-      setBaseBranch: (project, baseBranch) => {
-        choiceStorage.claim(projectKey(project), "baseBranchByProject");
-        set((state) => ({
-          baseBranchByProject: { ...state.baseBranchByProject, [projectKey(project)]: baseBranch },
-        }));
-      },
-      remember: (project, repositoryPaths) => {
-        choiceStorage.claim(projectKey(project), "chosenByProject");
-        set((state) => ({
-          chosenByProject: { ...state.chosenByProject, [projectKey(project)]: repositoryPaths },
-        }));
-      },
-    }),
-    {
-      name: "t3code:worktree-repository-choices:v1",
-      storage: choiceStorage,
-      partialize: ({ chosenByProject, baseBranchByProject }) => ({
-        chosenByProject,
-        baseBranchByProject,
-      }),
-    },
-  ),
-);
+const projectKey = (project: ProjectRef) => `${project.environmentId}\u0000${project.id}`;
 
 /** The project's last choice, which a new draft starts from; undefined before the first one. */
 export function useRememberedWorktreeRepositories(
-  project: { readonly environmentId: EnvironmentId; readonly id: ProjectId } | null,
+  project: ProjectRef | null,
 ): ReadonlyArray<string> | undefined {
-  return useWorktreeRepositoryChoiceStore((state) =>
-    project === null ? undefined : state.chosenByProject[projectKey(project)],
+  return useClientSettings((settings) =>
+    project === null ? undefined : settings.worktreeRepositoriesByProject[projectKey(project)],
   );
 }
 
 /** Empty until the user names one: each repository then starts from its own default branch. */
-export function useWorktreeBaseBranch(
-  project: { readonly environmentId: EnvironmentId; readonly id: ProjectId } | null,
-): string {
-  return useWorktreeRepositoryChoiceStore((state) =>
-    project === null ? "" : (state.baseBranchByProject[projectKey(project)] ?? ""),
+export function useWorktreeBaseBranch(project: ProjectRef | null): string {
+  return useClientSettings((settings) =>
+    project === null ? "" : (settings.worktreeBaseBranchByProject[projectKey(project)] ?? ""),
   );
 }
 
-export function readWorktreeBaseBranch(project: {
-  readonly environmentId: EnvironmentId;
-  readonly id: ProjectId;
-}): string {
-  return useWorktreeRepositoryChoiceStore.getState().baseBranchByProject[projectKey(project)] ?? "";
+export function readWorktreeBaseBranch(project: ProjectRef): string {
+  return getClientSettings().worktreeBaseBranchByProject[projectKey(project)] ?? "";
 }
 
-export function setWorktreeBaseBranch(
-  project: { readonly environmentId: EnvironmentId; readonly id: ProjectId },
-  baseBranch: string,
-): void {
-  useWorktreeRepositoryChoiceStore.getState().setBaseBranch(project, baseBranch);
+export function setWorktreeBaseBranch(project: ProjectRef, baseBranch: string): void {
+  void saveSharedPreference("worktreeBaseBranchByProject", (current) => ({
+    ...current,
+    [projectKey(project)]: baseBranch,
+  }));
 }
 
 export function rememberWorktreeRepositories(
-  project: { readonly environmentId: EnvironmentId; readonly id: ProjectId },
+  project: ProjectRef,
   repositoryPaths: ReadonlyArray<string>,
 ): void {
-  useWorktreeRepositoryChoiceStore.getState().remember(project, repositoryPaths);
+  void saveSharedPreference("worktreeRepositoriesByProject", (current) => ({
+    ...current,
+    [projectKey(project)]: repositoryPaths,
+  }));
 }

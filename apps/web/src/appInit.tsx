@@ -54,11 +54,11 @@ import {
   getClientSettings,
   isClientSettingsHydrated,
   subscribeClientSettingsHydration,
-  startClientPreferencesSync,
   startModelPreferencesMigration,
   subscribeClientSettings,
 } from "./hooks/useSettings";
 import { syncBrowserChromeTheme } from "./hooks/useTheme";
+import { startSharedPreferences } from "./sharedPreferenceStores";
 import { startThreadVisitedMigration } from "./hooks/useThreadVisitedMigration";
 import { installDesktopPasteAsText } from "./lib/desktopPasteAsText";
 import { syncDocumentPinchZoomAttribute } from "./lib/pinchZoom";
@@ -318,7 +318,7 @@ export function startAppServices(): AppRouter {
   installDesktopPasteAsText(window.desktopBridge, window);
   guardDomAgainstPageTranslation();
 
-  startClientPreferencesSync();
+  startSharedPreferences();
   startClientAppearance();
   startI18n();
   if (isElectron && !isLocalEnvironmentDisabled()) {

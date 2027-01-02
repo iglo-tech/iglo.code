@@ -1,3 +1,4 @@
+import { type BrowserStorageKey } from "~/browserStorage";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
 import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize";
@@ -19,7 +20,7 @@ type ChatRightPanelProps = Omit<
   readonly sheet: boolean;
   readonly maximized: boolean;
   readonly workspaceLayoutElement: HTMLElement | null;
-  readonly widthStorageKey: string | undefined;
+  readonly widthStorageKey: BrowserStorageKey | undefined;
   readonly sheetAnimationDurationMs: number;
   readonly onCloseSheet: () => void;
 };

@@ -51,7 +51,7 @@ describe("PreviewPanelShell focus", () => {
 
 describe("PreviewPanelShell resize", () => {
   it("resizes the clipped content without changing the width property on its descendants", async () => {
-    const storageKey = "test:preview-panel-live-width";
+    const storageKey = "t3code:preview-panel-width:live";
     const styles = document.createElement("style");
     styles.textContent = stylesheet;
     document.head.append(styles);
@@ -101,7 +101,7 @@ describe("PreviewPanelShell resize", () => {
   });
 
   it("clamps panel width to the row container without a synchronous clientWidth read on mount", async () => {
-    const storageKey = "test:preview-panel-clamp-width";
+    const storageKey = "t3code:preview-panel-width:clamp";
     const styles = document.createElement("style");
     styles.textContent = stylesheet;
     document.head.append(styles);

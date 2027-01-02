@@ -1,3 +1,4 @@
+import { browserLocalStorage, openBrowserDatabase } from "~/browserStorage";
 import {
   makeThreadTriageOutboxStore,
   ThreadTriageOutboxStorageError,
@@ -13,7 +14,7 @@ async function withOutboxLock(signal: AbortSignal, modify: () => void) {
 
   // Plain HTTP LAN tabs lack Web Locks. IndexedDB serializes readwrite transactions on one store.
   const database = await new Promise<IDBDatabase>((resolve, reject) => {
-    const open = indexedDB.open(KEY);
+    const open = openBrowserDatabase(KEY);
     open.onupgradeneeded = () => open.result.createObjectStore(KEY);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => resolve(open.result);
@@ -43,8 +44,8 @@ export const browserThreadTriageOutboxStore = makeThreadTriageOutboxStore(
     Effect.tryPromise({
       try: (signal) =>
         withOutboxLock(signal, () => {
-          const value = next(window.localStorage.getItem(KEY));
-          if (value !== null) window.localStorage.setItem(KEY, value);
+          const value = next(browserLocalStorage().getItem(KEY));
+          if (value !== null) browserLocalStorage().setItem(KEY, value);
         }),
       catch: (cause) => new ThreadTriageOutboxStorageError({ cause }),
     }),

@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { usesChatGptSharing } from "@t3tools/shared/usageLimits";
 import { T, Var } from "gt-react";
-import { useState } from "react";
 import { environmentPresentations } from "../../state/presentation";
 import { providersByEnvironmentIgnoringCheckedAtAtom } from "../../state/server";
 import { OpenAI } from "../Icons";
@@ -14,47 +13,31 @@ import {
   DialogDescription,
   DialogFooter,
 } from "../ui/dialog";
+import { dismissNotice, useDismissedNotices } from "../../sharedViewState";
 import { ChatGptUsageButton } from "./ChatGptUsageButton";
-
-const STORAGE_KEY = "t3:chatgpt-sharing-welcome:v1";
-function readAcknowledgedProfiles(): string[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-    return Array.isArray(value)
-      ? value.filter((key): key is string => typeof key === "string")
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 export function ChatGptWelcomeCoordinator() {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const providersByEnvironment = useAtomValue(providersByEnvironmentIgnoringCheckedAtAtom);
-  const [acknowledged, setAcknowledged] = useState(readAcknowledgedProfiles);
+  const dismissed = useDismissedNotices();
   const profiles = [...presentations].flatMap(([environmentId, presentation]) =>
     presentation.connection.phase !== "connected"
       ? []
       : (providersByEnvironment.get(environmentId) ?? [])
           .filter(usesChatGptSharing)
           .map((provider) => ({
-            key: JSON.stringify([
+            key: `chatgpt-sharing:${JSON.stringify([
               environmentId,
               provider.instanceId,
               provider.auth.profileId ?? provider.auth.email ?? "default",
-            ]),
+            ])}`,
             environmentLabel: presentation.entry.target.label,
             providerName: provider.displayName ?? "Codex",
           })),
   );
-  const next = profiles.find((profile) => !acknowledged.includes(profile.key));
+  const next = dismissed ? profiles.find((profile) => !dismissed[profile.key]) : undefined;
   const dismiss = () => {
-    if (!next) return;
-    const updated = [...acknowledged, next.key];
-    setAcknowledged(updated);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    } catch {}
+    if (next) dismissNotice(next.key);
   };
   return (
     <Dialog

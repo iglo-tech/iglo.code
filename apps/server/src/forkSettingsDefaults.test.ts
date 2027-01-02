@@ -537,13 +537,16 @@ it.effect("every shared setting reaches clean clients on this server and on a li
     yield* receives(first, (settings) => Equal.equals(sharedOf(settings), reset));
     assert.deepStrictEqual(
       notDefault(yield* second.getSettings),
-      // Empty after a reset where the default is "never set", and the last two have no way back.
+      // Empty after a reset where the default is "never set", and the other server settings have no way back.
       [
         "fleetKeybindings",
         "favorites",
         "providerModelPreferences",
         "offeredSourceControlProviders",
         "usageModelFilter",
+        // Entries are only added to these, and the oldest ones expire.
+        "client.expandedSections",
+        "client.dismissedNotices",
       ],
     );
     assert.isTrue(reset.memory);
@@ -618,6 +621,27 @@ it.effect("keeps a replaced value when the first exchange with the store is a wr
       path.join(path.dirname(settingsPath), "fleet-replaced-settings.json"),
     );
     assert.deepStrictEqual(JSON.parse(kept), { "client.language": "de" });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("keeps sections folded on two linked servers that have not heard of each other", () =>
+  Effect.gen(function* () {
+    const store = makeFleetStore();
+    const { service: first } = yield* startFleetServer(store, "first");
+    store.setOffline(true);
+    const { service: second } = yield* startFleetServer(store, "second", {
+      clientPreferences: { expandedSections: { settled: false, snoozed: true } },
+    });
+    store.setOffline(false);
+    yield* first.updateSettings({ clientPreferences: { expandedSections: { settled: true } } });
+    const saved = yield* second.updateSettings({
+      clientPreferences: { expandedSections: { working: false } },
+    });
+    assert.deepEqual(saved.clientPreferences?.expandedSections, {
+      settled: true,
+      snoozed: true,
+      working: false,
+    });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

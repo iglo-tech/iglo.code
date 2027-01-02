@@ -4,9 +4,7 @@ import type {
   VoiceTranscriptionDestination,
 } from "@t3tools/contracts/settings";
 import * as Equal from "effect/Equal";
-import * as Schema from "effect/Schema";
 
-import { useLocalStorage } from "../hooks/useLocalStorage";
 import {
   getClientSettings,
   updateClientSettings,
@@ -14,8 +12,7 @@ import {
   useSharedPreferencesReady,
 } from "../hooks/useSettings";
 import { randomUUID } from "../lib/utils";
-
-const RAW_AUDIO_HINT_KEY = "t3code:voice-raw-audio-hint:v1";
+import { dismissNotice, useDismissedNotices } from "../sharedViewState";
 
 /** Unset and false both dictate. Only unset still needs the first-use hint. */
 export function useRawAudioChoice() {
@@ -29,10 +26,12 @@ export function readRawAudioChoice() {
 export function chooseRawAudio(enabled: boolean) {
   void updateClientSettings({ voiceRawAudio: enabled });
 }
-/** Seeing the hint is not a choice, so it stays in this browser instead of the shared setting. */
+/** Seeing the hint is not a choice, so it is not the setting itself. */
 export function useRawAudioHintSeen() {
-  return useLocalStorage(RAW_AUDIO_HINT_KEY, false, Schema.Boolean);
+  const dismissed = useDismissedNotices();
+  return dismissed === null || Boolean(dismissed["voice-raw-audio"]);
 }
+export const markRawAudioHintSeen = () => dismissNotice("voice-raw-audio");
 
 export function useAudioChoice() {
   return useClientSettings((settings) => settings.voiceAudioChoice);

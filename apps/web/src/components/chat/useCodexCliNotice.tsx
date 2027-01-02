@@ -1,6 +1,6 @@
 import {
-  CodexCliNoticeDismissals,
-  hideCodexCliNotice,
+  codexCliNoticeId,
+  hideCodexCliNoticeUntil,
   showsCodexCliNotice,
 } from "@t3tools/client-runtime/codex-cli-switch";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
@@ -11,14 +11,11 @@ import { useMessages } from "gt-react";
 import { AlertTriangleIcon } from "lucide-react";
 import { useState } from "react";
 
-import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { dismissNotice, useDismissedNotices } from "../../sharedViewState";
 import { useEnvironmentScope } from "../../state/session";
 import { CODEX_CLI_SWITCH } from "../settings/codexCliSwitchCopy";
 import { Button } from "../ui/button";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
-
-const DISMISSALS_KEY = "t3code:codex-cli-notice-dismissals";
-const NO_DISMISSALS: CodexCliNoticeDismissals = {};
 
 /** Points a thread on a ChatGPT connection to its provider's page, where it can be switched. */
 export function useCodexCliNotice({
@@ -34,15 +31,12 @@ export function useCodexCliNotice({
 }): ComposerBannerStackItem | null {
   const m = useMessages();
   const canManage = useEnvironmentScope(environmentId, AuthProvidersManageScope);
-  const [dismissals, setDismissals] = useLocalStorage(
-    DISMISSALS_KEY,
-    NO_DISMISSALS,
-    CodexCliNoticeDismissals,
-  );
+  const dismissals = useDismissedNotices();
   const [now] = useState(() => Date.now());
   if (
     provider === null ||
     !canManage ||
+    dismissals === null ||
     !showsCodexCliNotice({ environmentId, provider, config, dismissals, now })
   ) {
     return null;
@@ -61,8 +55,9 @@ export function useCodexCliNotice({
     ),
     dismissLabel: m(CODEX_CLI_SWITCH.dismiss),
     onDismiss: () =>
-      setDismissals((current) =>
-        hideCodexCliNotice(current, environmentId, instanceId, Date.now()),
+      dismissNotice(
+        codexCliNoticeId(environmentId, instanceId),
+        hideCodexCliNoticeUntil(Date.now()),
       ),
   };
 }

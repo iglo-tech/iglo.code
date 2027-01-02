@@ -96,7 +96,7 @@ export const unlinkManagedRelayT3ChatCommand = createRuntimeCommand(managedRelay
     unlinkManagedRelayT3Chat(registry, input),
 });
 
-const muteKey = (accountId: string) => `t3code:host-request-mute-until:${accountId}`;
+const muteKey = (accountId: string) => `t3code:host-request-mute-until:${accountId}` as const;
 const noticeState = Atom.family((accountId: string) =>
   Atom.make<HostRequestNoticeState>({
     mutedUntil: readLocalStorageValue(muteKey(accountId), 0, Schema.Finite),

@@ -24,7 +24,6 @@ import {
   TagIcon,
   UsersIcon,
 } from "lucide-react";
-import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages, Var, plural, part, select, type Msg } from "gt-react";
 import {
   memo,
@@ -41,13 +40,12 @@ import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { type MessageResolver } from "~/i18n/messages";
 
 import { pullRequestEnvironment } from "~/state/pullRequests";
-import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
 import { LRUCache } from "~/lib/lruCache";
 import { useOpenLink } from "~/browser/useOpenLink";
 import { RelativeTime } from "~/components/RelativeTime";
-import { useClientSettings } from "~/hooks/useSettings";
+import { useSharedPreference, useClientSettings } from "~/hooks/useSettings";
 import { formatFullTimestamp } from "~/timestampFormat";
 
 import { Button, InlineButton } from "../ui/button";
@@ -83,8 +81,6 @@ import {
   latestPullRequestReviewOutcomes,
   orderPullRequestComments,
   pagePullRequestConversationItems,
-  PULL_REQUEST_COMMENT_ORDER_STORAGE_KEY,
-  PullRequestCommentOrderSchema,
   pullRequestConversationItemComments,
   pullRequestConversationItems,
   pullRequestFindingKey,
@@ -559,10 +555,6 @@ interface SummaryView {
 // Session-only: switching right-panel tabs unmounts the Summary, which comes back as it was left.
 const summaryViewByScopeKey = new Map<string, SummaryView>();
 
-const COMMENT_FILTER_STORAGE_KEY = "t3code:pull-request-comment-filter:v1";
-const CommentFilterSchema = Schema.Struct({ bots: Schema.Boolean, resolved: Schema.Boolean });
-const DEFAULT_COMMENT_FILTER: typeof CommentFilterSchema.Type = { bots: false, resolved: false };
-
 // Memoized: it renders every comment, and the panel re-renders on each query state change.
 export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   revealUrl,
@@ -633,11 +625,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
     rememberView({ shown: next.count });
   };
   const shownConversations = shown.url === detail.url ? shown.count : COMMENT_PAGE;
-  const [commentFilter, setCommentFilter] = useLocalStorage(
-    COMMENT_FILTER_STORAGE_KEY,
-    DEFAULT_COMMENT_FILTER,
-    CommentFilterSchema,
-  );
+  const [commentFilter, setCommentFilter] = useSharedPreference("pullRequestCommentFilter");
   const items = pullRequestConversationItems(
     detail.comments,
     pullRequestConversationThreads(detail),
@@ -657,11 +645,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
     filteredItems,
     shownConversations,
   );
-  const [commentOrder, setCommentOrder] = useLocalStorage(
-    PULL_REQUEST_COMMENT_ORDER_STORAGE_KEY,
-    "newest",
-    PullRequestCommentOrderSchema,
-  );
+  const [commentOrder, setCommentOrder] = useSharedPreference("pullRequestCommentOrder");
   const visibleItems = orderPullRequestComments(recentItems, commentOrder);
   const showOldestCommentsButton =
     hiddenConversationCount > 0 ? (

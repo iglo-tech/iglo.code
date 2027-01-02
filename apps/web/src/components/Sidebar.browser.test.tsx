@@ -60,7 +60,8 @@ import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
-import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
+import { clearSearchHistory } from "../searchQueryHistory";
+import { setSectionExpanded } from "../sharedViewState";
 import { SidebarProvider } from "./ui/sidebar";
 import { useUiStateStore } from "../uiStateStore";
 import { useKnownWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
@@ -1440,7 +1441,6 @@ describe("sidebar bots", () => {
     stack.defer(() => __setClientSettingsForTests(settings));
     stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
     stack.defer(() => localStorage.removeItem("iglo-code:sidebar:bots-scope"));
-    stack.defer(() => localStorage.removeItem("iglo-code:sidebar:bot-expanded:" + bot.id));
     stack.defer(() => void vi.mocked(useActiveBots).mockReset());
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: folders });
     vi.mocked(useActiveBots).mockReturnValue(
@@ -1508,9 +1508,6 @@ describe("sidebar bots", () => {
   it("shares the snoozed shelf with threads, keeps the parked card visible and refreshes Fleet on wake", async () => {
     using stack = new DisposableStack();
     await using _viewport = await useDesktopViewport();
-    const key = "t3code:sidebar:snoozed-expanded";
-    localStorage.setItem(key, "true");
-    stack.defer(() => localStorage.removeItem(key));
     stack.defer(() => void vi.mocked(useActiveBotCards).mockReset());
     const refresh = vi.fn();
     const initial = card("pilot", { title: "Review **pilot** feedback", status: "later" });
@@ -1534,6 +1531,7 @@ describe("sidebar bots", () => {
         snoozedUntil: "2099-01-01T00:00:00.000Z",
       },
     ]);
+    setSectionExpanded("snoozed", true);
     const root = createRootRoute({ component: () => ui });
     const chat = createRoute({ getParentRoute: () => root, id: "_chat" });
     const bots = createRoute({ getParentRoute: () => chat, path: "bots" });
@@ -1698,8 +1696,6 @@ describe("sidebar bots", () => {
 
   it("marks the Bots rail button, project rail, and collapsed project folder as working when bots run with no open cards", async () => {
     using stack = new DisposableStack();
-    const expanded = useUiStateStore.getState().projectExpandedById;
-    stack.defer(() => useUiStateStore.setState({ projectExpandedById: expanded }));
     stack.defer(() => void vi.mocked(useActiveBotCards).mockReset());
     const ui = mixedSidebar(stack);
     vi.mocked(useActiveBots).mockReturnValue([{ ...bot, projectRepo: "alpha", openCardCount: 0 }]);
@@ -1771,7 +1767,7 @@ describe("sidebar bots", () => {
     const search = screen.getByRole("combobox", { name: "Search threads" });
     await search.fill("Preparing release");
     await expect.element(screen.getByText("Preparing release")).toBeVisible();
-    stack.defer(() => useSearchQueryHistoryStore.getState().clear());
+    stack.defer(() => clearSearchHistory());
     await search.fill("Hidden child");
     await screen.getByText("Hidden child").click();
     await expect.poll(() => screen.router!.state.location.pathname).toBe("/local/thread-5");
@@ -1810,16 +1806,9 @@ describe("sidebar thread group collapse", () => {
   // regression: #51884 toggling a group in Snoozed collapsed the same group in Active above it
   it("expands a group in Snoozed without collapsing it in Active", async () => {
     using stack = new DisposableStack();
-    for (const key of ["t3code:sidebar:collapsed-groups", "t3code:sidebar:snoozed-expanded"]) {
-      const previous = window.localStorage.getItem(key);
-      stack.defer(() =>
-        previous === null
-          ? window.localStorage.removeItem(key)
-          : window.localStorage.setItem(key, previous),
-      );
-    }
-    window.localStorage.removeItem("t3code:sidebar:collapsed-groups");
-    window.localStorage.setItem("t3code:sidebar:snoozed-expanded", "true");
+    const settings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(settings));
+    __setClientSettingsForTests({ ...settings, expandedSections: { snoozed: true } });
 
     const proj = project("t3code");
     const group = { id: "shared-group", name: "Shared Group" };
@@ -1959,7 +1948,8 @@ describe("sidebar workflows with no active run", () => {
     await using stack = new AsyncDisposableStack();
     stack.defer(() => void vi.mocked(useKnownWorkflowEnvironmentIds).mockReset());
     stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
-    stack.defer(() => localStorage.removeItem("iglo-code:sidebar:workflows-expanded"));
+    const settings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(settings));
     const alpha = { ...project("alpha"), pinnedAt: "2026-01-01T00:00:00.000Z" };
     vi.mocked(useProjects).mockReturnValue([alpha, project("beta")]);
     vi.mocked(useQuietThreadShells).mockReturnValue([]);

@@ -1,3 +1,4 @@
+import { dismissNotice, useDismissedNotices } from "../../sharedViewState";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { refusedUpdateReason, type ServerUpdateState } from "@t3tools/client-runtime/state/server";
@@ -9,9 +10,7 @@ import { environmentUpdateStatesAtom } from "~/state/server";
 import {
   buildVersionMismatchDismissalKey,
   dismissServerUpdateFailure,
-  dismissVersionMismatch,
   isServerUpdateFailureDismissed,
-  isVersionMismatchDismissed,
   resolveServerConfigVersionMismatch,
   resolveServerSelfUpdateCapability,
   supportsDesktopAppUpdate,
@@ -41,7 +40,8 @@ export function useAutoBalanceUpdateBanner(
     const state = updateStates[index];
     return state ? [{ environment, state }] : [];
   });
-  const [dismissedNotices, setDismissedNotices] = useState<ReadonlySet<string | ServerUpdateState>>(
+  const dismissedNotices = useDismissedNotices();
+  const [dismissedFailures, setDismissedFailures] = useState<ReadonlySet<ServerUpdateState>>(
     () => new Set(),
   );
   const machines = states.flatMap(({ environment, state }) => {
@@ -52,9 +52,9 @@ export function useAutoBalanceUpdateBanner(
     if (
       state.status === "idle"
         ? !mismatch ||
-          (dismissKey !== null && dismissedNotices.has(dismissKey)) ||
-          isVersionMismatchDismissed(dismissKey)
-        : dismissedNotices.has(state) || isServerUpdateFailureDismissed(state)
+          dismissedNotices === null ||
+          Boolean(dismissKey && dismissedNotices[dismissKey])
+        : dismissedFailures.has(state) || isServerUpdateFailureDismissed(state)
     )
       return [];
     const selfUpdate = resolveServerSelfUpdateCapability(environment.serverConfig);
@@ -113,7 +113,7 @@ export function useAutoBalanceUpdateBanner(
           },
         )}`;
   return {
-    id: `auto-balance-server-updates-${dismissedNotices.size}`,
+    id: `auto-balance-server-updates-${dismissedFailures.size}`,
     variant: failed ? "error" : "default",
     group: "environment",
     icon: <ComposerServerUpdateIcon status={status} />,
@@ -192,14 +192,13 @@ export function useAutoBalanceUpdateBanner(
       ? {}
       : {
           onDismiss: () => {
-            const next = new Set(dismissedNotices);
+            const next = new Set(dismissedFailures);
             for (const { state, dismissKey } of machines) {
               dismissServerUpdateFailure(state);
-              dismissVersionMismatch(dismissKey);
-              if (dismissKey) next.add(dismissKey);
+              if (dismissKey) dismissNotice(dismissKey);
               if (state.status === "failed") next.add(state);
             }
-            setDismissedNotices(next);
+            setDismissedFailures(next);
           },
         }),
   };

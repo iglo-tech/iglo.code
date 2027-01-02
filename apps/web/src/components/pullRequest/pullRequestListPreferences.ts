@@ -1,6 +1,8 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 import * as Schema from "effect/Schema";
 
+import { getClientSettings, saveSharedPreference } from "~/hooks/useSettings";
+
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   PullRequestInvolvement,
@@ -67,15 +69,6 @@ export const PullRequestListPreferencesSchema = Schema.Struct({
 const decodePullRequestListPreferences = Schema.decodeUnknownOption(
   PullRequestListPreferencesSchema,
 );
-const PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY = "t3.pullRequests.preferences";
-type PreferenceStorage = Pick<Storage, "getItem" | "setItem">;
-
-function resolvePreferenceStorage(
-  storage: PreferenceStorage | undefined,
-): PreferenceStorage | undefined {
-  return storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
-}
-
 export function pullRequestListPreferences(
   search: PullRequestListPreferences | typeof PullRequestListPreferencesSchema.Type,
 ): PullRequestListPreferences {
@@ -97,31 +90,16 @@ export function pullRequestListPreferences(
   };
 }
 
-export function readPullRequestListPreferences(
-  storage?: PreferenceStorage,
-): PullRequestListPreferences {
-  try {
-    const raw = resolvePreferenceStorage(storage)?.getItem(
-      PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY,
-    );
-    if (!raw) return DEFAULT_PULL_REQUEST_LIST_PREFERENCES;
-    const decoded = decodePullRequestListPreferences(JSON.parse(raw));
-    return decoded._tag === "Some"
-      ? pullRequestListPreferences(decoded.value)
-      : DEFAULT_PULL_REQUEST_LIST_PREFERENCES;
-  } catch {
-    return DEFAULT_PULL_REQUEST_LIST_PREFERENCES;
-  }
+export function readPullRequestListPreferences(): PullRequestListPreferences {
+  const decoded = decodePullRequestListPreferences(getClientSettings().pullRequestListPreferences);
+  return decoded._tag === "Some"
+    ? pullRequestListPreferences(decoded.value)
+    : DEFAULT_PULL_REQUEST_LIST_PREFERENCES;
 }
 
-export function writePullRequestListPreferences(
-  preferences: PullRequestListPreferences,
-  storage?: PreferenceStorage,
-): void {
-  try {
-    resolvePreferenceStorage(storage)?.setItem(
-      PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY,
-      JSON.stringify(pullRequestListPreferences(preferences)),
-    );
-  } catch {}
+export function writePullRequestListPreferences(preferences: PullRequestListPreferences): void {
+  void saveSharedPreference(
+    "pullRequestListPreferences",
+    pullRequestListPreferences(preferences) as unknown as Schema.JsonObject,
+  );
 }

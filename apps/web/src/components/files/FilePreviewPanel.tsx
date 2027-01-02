@@ -57,7 +57,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
 import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
-import * as Schema from "effect/Schema";
 import {
   lazy,
   Suspense,
@@ -81,10 +80,9 @@ import { fileManagerActionForPath } from "~/components/chat/OpenInPicker.logic";
 import { MediaVideoPlayer } from "~/components/media/MediaVideoPlayer";
 import { MediaActions, type MediaActionSource } from "~/components/media/MediaActions";
 import { useRemoteOpenState } from "~/remoteOpen";
-import { useClientSettings } from "~/hooks/useSettings";
+import { useSharedPreference, useClientSettings } from "~/hooks/useSettings";
 import { useTheme } from "~/hooks/useTheme";
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "~/hooks/useLocalStorage";
 import { useDiffThemeName } from "~/lib/diffRendering";
 import { observeResize } from "~/lib/observeResize";
 import { useOwnerWindow } from "~/lib/ownerWindow";
@@ -167,8 +165,6 @@ import { projectFileCacheKey } from "./fileContentRevision";
 import {
   filePreviewReadErrorMessage,
   isMarkdownPreviewFile,
-  RENDER_MARKDOWN_IN_DIALOG_STORAGE_KEY,
-  RENDER_MARKDOWN_STORAGE_KEY,
   resolveFilePreviewPath,
   shouldShowFileExplorer,
   workspaceAssetResource,
@@ -228,9 +224,6 @@ const MermaidFilePreview = lazy(() =>
   import("./MermaidFilePreview").then((module) => ({ default: module.MermaidFilePreview })),
 );
 
-const FILE_EXPLORER_STORAGE_KEY = "t3code.fileExplorerOpen";
-const RENDER_BROWSER_FILE_STORAGE_KEY = "t3code.renderBrowserFile";
-const RENDER_TABLE_STORAGE_KEY = "t3code.renderTable";
 type FilePostRender = <LAnnotation>(
   fileContainer: HTMLElement,
   instance: FileInstance<LAnnotation, undefined>,
@@ -1743,15 +1736,6 @@ function renderedToggleLabel(
   return rendered ? resolve(msg("Show HTML source")) : resolve(msg("Show rendered page"));
 }
 
-function initialExplorerOpen(): boolean {
-  try {
-    return getLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, Schema.Boolean) ?? true;
-  } catch (error) {
-    console.error(error);
-    return true;
-  }
-}
-
 export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const relativePath =
     props.attachment === undefined
@@ -1887,7 +1871,9 @@ function FilePreviewPanelContent({
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
-  const [explorerOpen, setExplorerOpen] = useState(() => !dialog && initialExplorerOpen());
+  const [panelExplorerOpen, setPanelExplorerOpen] = useSharedPreference("fileExplorerOpen");
+  const [dialogExplorerOpen, setDialogExplorerOpen] = useState(false);
+  const explorerOpen = dialog ? dialogExplorerOpen : panelExplorerOpen;
   const [selectedFiles, setSelectedFiles] = useState<readonly string[]>([]);
   const [savingFiles, setSavingFiles] = useState<readonly string[] | null>(null);
   const [documentActionsSlot, setDocumentActionsSlot] = useState<HTMLElement | null>(null);
@@ -1896,21 +1882,12 @@ function FilePreviewPanelContent({
     explorerOpen,
     attachmentOpen: attachment !== undefined,
   });
-  const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useLocalStorage(
-    dialog ? RENDER_MARKDOWN_IN_DIALOG_STORAGE_KEY : RENDER_MARKDOWN_STORAGE_KEY,
-    dialog,
-    Schema.Boolean,
+  const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useSharedPreference(
+    dialog ? "renderMarkdownInDialog" : "renderMarkdownFiles",
   );
-  const [renderBrowserFilePreferred, setRenderBrowserFilePreferred] = useLocalStorage(
-    RENDER_BROWSER_FILE_STORAGE_KEY,
-    true,
-    Schema.Boolean,
-  );
-  const [renderTablePreferred, setRenderTablePreferred] = useLocalStorage(
-    RENDER_TABLE_STORAGE_KEY,
-    true,
-    Schema.Boolean,
-  );
+  const [renderBrowserFilePreferred, setRenderBrowserFilePreferred] =
+    useSharedPreference("renderBrowserFiles");
+  const [renderTablePreferred, setRenderTablePreferred] = useSharedPreference("renderTableFiles");
   // Reveal ids restart at one per file; pair with the path so dismissal cannot swallow another file's reveal.
   const [handledReveal, setHandledReveal] = useState<{ path: string; requestId: number } | null>(
     null,
@@ -1918,11 +1895,8 @@ function FilePreviewPanelContent({
   const breadcrumbRef = useRef<HTMLDivElement>(null);
   const isMarkdown = previewPath ? isMarkdownPreviewFile(previewPath) : false;
   const isMermaid = previewPath !== null && /\.(mmd|mermaid)$/i.test(previewPath);
-  const [renderMermaidPreferred, setRenderMermaidPreferred] = useLocalStorage(
-    "t3code.renderMermaid",
-    true,
-    Schema.Boolean,
-  );
+  const [renderMermaidPreferred, setRenderMermaidPreferred] =
+    useSharedPreference("renderMermaidFiles");
   const tableDelimiter =
     previewPath && attachment === undefined ? filePreviewDelimiter({ name: previewPath }) : null;
   const revealHandled =
@@ -2151,16 +2125,8 @@ function FilePreviewPanelContent({
   }, [breadcrumbPath, breadcrumbTrail, canReadFiles]);
 
   const toggleExplorer = () => {
-    setExplorerOpen((current) => {
-      const next = !current;
-      if (dialog) return next;
-      try {
-        setLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, next, Schema.Boolean);
-      } catch (error) {
-        console.error(error);
-      }
-      return next;
-    });
+    if (dialog) setDialogExplorerOpen(!explorerOpen);
+    else setPanelExplorerOpen(!explorerOpen);
   };
 
   const handleOpenInBrowser = () => {

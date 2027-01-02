@@ -1,3 +1,4 @@
+import { storageKey } from "~/browserStorage";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
@@ -46,7 +47,7 @@ function migratePersistedTerminalUiStateStoreState(
   return { terminalUiStateByThreadKey };
 }
 
-const terminalUiStateStorage = createTabMergedStorage({
+const terminalUiStateStorage = createTabMergedStorage(TERMINAL_UI_STATE_STORAGE_KEY, {
   pairedFields: [["terminalUiStateByThreadKey", "serverObservationsByThreadKey"]],
 });
 
@@ -844,7 +845,7 @@ export const useTerminalUiStateStore = create<TerminalUiStateStoreState>()(
       };
     },
     {
-      name: TERMINAL_UI_STATE_STORAGE_KEY,
+      name: storageKey(TERMINAL_UI_STATE_STORAGE_KEY),
       version: 4,
       storage: terminalUiStateStorage,
       migrate: migratePersistedTerminalUiStateStoreState,

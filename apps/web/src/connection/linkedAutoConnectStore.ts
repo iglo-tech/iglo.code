@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PeerLinkName } from "@t3tools/contracts/peerLink";
 
@@ -26,7 +27,7 @@ const ids = (value: unknown): Set<EnvironmentId> =>
 
 function readPersisted(): Persisted {
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}") as Record<
+    const parsed = JSON.parse(browserLocalStorage().getItem(STORAGE_KEY) ?? "{}") as Record<
       string,
       unknown
     >;
@@ -72,7 +73,7 @@ function persist(
   };
   change(next);
   try {
-    window.localStorage.setItem(
+    browserLocalStorage().setItem(
       STORAGE_KEY,
       JSON.stringify({
         joined: [...next.joined],

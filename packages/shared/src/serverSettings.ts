@@ -21,6 +21,7 @@ import {
   type ModelPreferences,
   type IdleCompactionMode,
   type ProjectScopedServerSettingKey,
+  type ClientSettingsPatch,
   type ServerSettingsPatch,
   codexMcpToolApprovalKey,
   globalIdleCompaction,
@@ -432,6 +433,36 @@ function setMembership(names: readonly string[], name: string, include: boolean)
   return include ? [...names, name] : names.filter((entry) => entry !== name);
 }
 
+const MAX_CLIENT_RECORD_ENTRIES = 400;
+
+/** Adds the sent entries, so two devices keep each other's. Only entries with an id in them expire. */
+export function mergeClientRecord<Value>(
+  current: Readonly<Record<string, Value>> | undefined,
+  sent: Readonly<Record<string, Value>> | undefined,
+) {
+  if (!sent) return current;
+  const kept = Object.entries(current ?? {}).filter(([id]) => !Object.hasOwn(sent, id));
+  const merged = [...kept, ...Object.entries(sent)];
+  const withId = merged.filter(([id]) => id.includes(":"));
+  const expired = new Set(withId.slice(0, -MAX_CLIENT_RECORD_ENTRIES).map(([id]) => id));
+  return Object.fromEntries(merged.filter(([id]) => !expired.has(id)));
+}
+
+/** The preferences after a change. Folds and notices arrive one entry at a time. */
+export function mergeClientPreferences<Preferences extends ClientSettingsPatch>(
+  current: Preferences,
+  sent: ClientSettingsPatch,
+): Preferences {
+  const expandedSections = mergeClientRecord(current.expandedSections, sent.expandedSections);
+  const dismissedNotices = mergeClientRecord(current.dismissedNotices, sent.dismissedNotices);
+  return {
+    ...current,
+    ...sent,
+    ...(expandedSections && { expandedSections }),
+    ...(dismissedNotices && { dismissedNotices }),
+  };
+}
+
 export function applyServerSettingsPatch(
   current: ServerSettings,
   rawPatch: ServerSettingsPatch,
@@ -578,8 +609,7 @@ export function applyServerSettingsPatch(
     ...((importClientPreferences || clientPreferences) && {
       clientPreferences: {
         ...importClientPreferences,
-        ...current.clientPreferences,
-        ...clientPreferences,
+        ...mergeClientPreferences(current.clientPreferences ?? {}, clientPreferences ?? {}),
       },
     }),
     disabledAgentMcpServers: setAgentMcpServerOff

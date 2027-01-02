@@ -31,6 +31,14 @@ import {
   subscribeBrowserClientSettingsWrites,
 } from "~/clientPersistenceStorage";
 import {
+  browserPreferencesImported,
+  keepReplacedPreferences,
+  missingFromShared,
+  readSharedPreferencesCopy,
+  storablePreferences,
+  writeSharedPreferencesCopy,
+} from "~/legacyBrowserPreferences";
+import {
   getThemeDefinition,
   getThemePreviewSidebarArtwork,
   resolveThemeHalf,
@@ -38,6 +46,7 @@ import {
   themeAllowsSidebarArtwork,
 } from "~/themePalette";
 import {
+  mergeClientPreferences,
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
 } from "@t3tools/shared/serverSettings";
@@ -161,8 +170,13 @@ async function hydrateClientSettings(): Promise<void> {
       if (hydrationGeneration !== clientSettingsHydrationGeneration) {
         return;
       }
-      if (persistedSettings) {
-        replaceClientSettingsSnapshot({ ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings });
+      const copy = readSharedPreferencesCopy();
+      if (persistedSettings || copy) {
+        replaceClientSettingsSnapshot({
+          ...DEFAULT_CLIENT_SETTINGS,
+          ...copy,
+          ...persistedSettings,
+        });
       }
       unsubscribeOtherTabClientSettings ??= subscribeBrowserClientSettingsWrites(
         refreshClientSettingsFromOtherTab,
@@ -192,9 +206,10 @@ async function hydrateClientSettings(): Promise<void> {
 
 // A refresh or update may finish after the user has already edited the same settings.
 function withQueuedClientSettingsPatches(settings: ClientSettings): ClientSettings {
-  const next = queuedClientSettingsPatches.length === 0 ? settings : { ...settings };
-  for (const { patch } of queuedClientSettingsPatches) Object.assign(next, patch);
-  return next;
+  return queuedClientSettingsPatches.reduce(
+    (next, { patch }) => mergeClientPreferences(next, patch),
+    settings,
+  );
 }
 
 function publishPersistedClientSettings(settings: ClientSettings): void {
@@ -248,9 +263,25 @@ function selectedTheme() {
   };
 }
 
-function applyPreferences(preferences: ClientSettingsPatch) {
+const sharedStoreListeners = new Set<(preferences: ClientSettingsPatch) => void>();
+
+/** Tells a store with its own copy of a preference what is shared; missing keys were never chosen. */
+export function onSharedPreferences(apply: (preferences: ClientSettingsPatch) => void) {
+  sharedStoreListeners.add(apply);
+  return () => {
+    sharedStoreListeners.delete(apply);
+  };
+}
+
+function applyPreferences(preferences: ClientSettingsPatch, updateStores = true) {
   confirmedPreferences = preferences;
   const next = { ...DEFAULT_CLIENT_SETTINGS, ...preferences };
+  // Ahead of the theme choice, which can name a custom theme from here.
+  const current = queuedClientSettingsPatches.reduce(
+    (merged, { patch }) => mergeClientPreferences(merged, patch),
+    preferences,
+  );
+  if (updateStores) for (const apply of sharedStoreListeners) apply(current);
   if (next.themePreference) {
     const saved = next.themePreference;
     const current = selectedTheme();
@@ -265,6 +296,7 @@ function applyPreferences(preferences: ClientSettingsPatch) {
   }
   const published = withQueuedClientSettingsPatches(next);
   if (!Equal.equals(clientSettingsSnapshot, published)) replaceClientSettingsSnapshot(published);
+  writeSharedPreferencesCopy(preferences);
   if (!serverPreferencesApplied) {
     serverPreferencesApplied = true;
     emitClientSettingsHydrationChange();
@@ -312,7 +344,7 @@ export function useSharedPreferencesReady(): boolean {
   return hydrated && (applied || unsupported);
 }
 
-export function startClientPreferencesSync() {
+export function startClientPreferencesSync(readStores: () => ClientSettingsPatch = () => ({})) {
   let imported = false;
   const unsubscribeTheme = onThemeEdit(() => {
     void persistClientSettingsPatch({ themePreference: selectedTheme() });
@@ -341,29 +373,42 @@ export function startClientPreferencesSync() {
             (theme.theme !== "system" ||
               theme.appearance !== "system" ||
               Object.keys(theme.halves).length > 0);
-          if (saved || (customTheme && !preferences.themePreference)) {
-            const patch = {
-              ...(saved && changedPreferences(DEFAULT_CLIENT_SETTINGS, saved)),
-              ...(customTheme && { themePreference: theme }),
-            };
-            const confirmed =
-              Object.keys(patch).length === 0
-                ? preferences
-                : await savePreferences(source.environmentId, { importClientPreferences: patch });
-            if (confirmed) {
-              preferences = confirmed;
-              // A server from before a preference existed drops it, so this browser keeps its copy.
-              if (saved && Object.keys(patch).every((key) => key in confirmed))
-                clearMigratedClientSettings();
-            }
+          const firstImport = !browserPreferencesImported();
+          // Copies that stay in the browser count once, so an outdated one cannot return later.
+          const stores = firstImport ? readStores() : {};
+          const changed = saved ? changedPreferences(DEFAULT_CLIENT_SETTINGS, saved) : {};
+          const expandedSections = { ...stores.expandedSections, ...changed.expandedSections };
+          const own = storablePreferences({
+            ...stores,
+            ...changed,
+            ...(Object.keys(expandedSections).length > 0 && { expandedSections }),
+            ...(customTheme &&
+              (firstImport || !preferences.themePreference) && { themePreference: theme }),
+          });
+          const save = async (patch: ServerSettingsPatch) =>
+            (await savePreferences(source.environmentId, patch)) ?? preferences;
+          const unshared = Struct.omit(own, Struct.keys(preferences));
+          if (Object.keys(unshared).length > 0)
+            preferences = await save({ importClientPreferences: unshared });
+          const additions = missingFromShared(own, preferences);
+          if (Object.keys(additions).length > 0)
+            preferences = await save({ clientPreferences: additions });
+          // A server from before a preference existed drops it, so this browser keeps its copy.
+          if (Object.keys(own).every((key) => key in preferences)) {
+            keepReplacedPreferences(own, preferences, true);
+            if (saved) clearMigratedClientSettings();
           }
           imported = true;
         }
         if (appAtomRegistry.get(preferencesSource) !== source) return;
-        applyPreferences({ ...preferences, ...sessionPreferences });
+        if (!browserPreferencesImported())
+          keepReplacedPreferences(readStores(), preferences, false);
+        applyPreferences(mergeClientPreferences(preferences, sessionPreferences));
         setClientSettingsHydrationStatus("ready");
       }).catch((error) => {
-        if (appAtomRegistry.get(preferencesSource) === source) applyPreferences(source.preferences);
+        // The next try still has to find what the stores held before.
+        if (appAtomRegistry.get(preferencesSource) === source)
+          applyPreferences(source.preferences, imported);
         console.error("Could not import client preferences", safeErrorLogAttributes(error));
       });
     },
@@ -379,6 +424,13 @@ export function startClientPreferencesSync() {
   };
 }
 
+const VIEW_STATE = new Set<string>([
+  "expandedSections",
+  "dismissedNotices",
+  "threadSearchHistory",
+  "lastInvokedScriptByProject",
+] satisfies ReadonlyArray<keyof ClientSettings>);
+
 async function persistPreferences(settings: ClientSettings, patch: ClientSettingsPatch) {
   if (!preferenceHost) return ensureLocalApi().persistence.setClientSettings(settings);
   if (Object.keys(patch).length === 0) return;
@@ -388,13 +440,19 @@ async function persistPreferences(settings: ClientSettings, patch: ClientSetting
       throw new Error("The primary server is unavailable.");
     }
     if (!source.writable) {
-      sessionPreferences = { ...sessionPreferences, ...patch };
+      sessionPreferences = mergeClientPreferences(sessionPreferences, patch);
       return;
     }
     const saved = await savePreferences(preferenceHost, { clientPreferences: patch });
     if (saved && preferenceHost === source.environmentId) confirmedPreferences = saved;
   } catch (error) {
-    applyPreferences(confirmedPreferences);
+    // Folding a section has to work while the shared settings cannot be saved.
+    if (Object.keys(patch).every((key) => VIEW_STATE.has(key))) {
+      sessionPreferences = mergeClientPreferences(sessionPreferences, patch);
+      console.warn("View state was not shared", safeErrorLogAttributes(error));
+      return;
+    }
+    applyPreferences(mergeClientPreferences(confirmedPreferences, sessionPreferences));
     if (patch.themePreference && !confirmedPreferences.themePreference) {
       applySavedTheme({ theme: "system", appearance: "system", halves: {} });
     }
@@ -429,8 +487,8 @@ export function persistClientSettingsPatch(
     deferredClientSettingsPatchCount += 1;
   } else if (last?.saved === clientSettingsPersistenceQueue && last.persist === persist) {
     // Combine only adjacent patches whose save hasn't started. Show every input immediately.
-    last.patch = { ...last.patch, ...patch };
-    replaceClientSettingsSnapshot({ ...getClientSettingsSnapshot(), ...patch });
+    last.patch = mergeClientPreferences(last.patch, patch);
+    replaceClientSettingsSnapshot(mergeClientPreferences(getClientSettingsSnapshot(), patch));
     return last.saved;
   }
   const saved = enqueueClientSettingsPersistence(async () => {
@@ -443,7 +501,7 @@ export function persistClientSettingsPatch(
       } finally {
         deferredClientSettingsPatchCount -= 1;
       }
-      replaceClientSettingsSnapshot({ ...getClientSettingsSnapshot(), ...patch });
+      replaceClientSettingsSnapshot(mergeClientPreferences(getClientSettingsSnapshot(), patch));
     } else {
       // Later patches may have been combined into this one while it waited.
       savedPatch = queuedClientSettingsPatches.shift()?.patch ?? patch;
@@ -458,7 +516,7 @@ export function persistClientSettingsPatch(
   });
   if (!deferPatch) {
     queuedClientSettingsPatches.push({ patch, persist, saved: clientSettingsPersistenceQueue });
-    replaceClientSettingsSnapshot({ ...getClientSettingsSnapshot(), ...patch });
+    replaceClientSettingsSnapshot(mergeClientPreferences(getClientSettingsSnapshot(), patch));
   }
   return saved;
 }
@@ -549,6 +607,26 @@ export function useClientSettings<T = ClientSettings>(
     selector ?? (selectWholeClientSettings as (settings: ClientSettings) => T),
     Equal.equals,
   );
+}
+
+/** Saves one preference for every device. Resolves once the save ended; the change shows at once. */
+export function saveSharedPreference<Key extends keyof ClientSettings>(
+  key: Key,
+  next: ClientSettings[Key] | ((current: ClientSettings[Key]) => ClientSettings[Key]),
+): Promise<void> {
+  const current = clientSettingsSnapshot[key];
+  const value = typeof next === "function" ? next(current) : next;
+  if (Equal.equals(current, value)) return Promise.resolve();
+  return persistClientSettingsPatch({ [key]: value });
+}
+
+/** Like `useLocalStorage`, for a preference that follows the user to every device. */
+export function useSharedPreference<Key extends keyof ClientSettings>(key: Key) {
+  const value = useClientSettings((settings) => settings[key]);
+  const setValue = (next: Parameters<typeof saveSharedPreference<Key>>[1]) => {
+    void saveSharedPreference(key, next);
+  };
+  return [value, setValue] as const;
 }
 
 export function mergeEnvironmentSettings(

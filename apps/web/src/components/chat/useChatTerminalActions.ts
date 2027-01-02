@@ -47,12 +47,8 @@ import {
   focusTerminal,
 } from "../../lib/terminalFocus";
 import { useTerminalUiStateStore } from "../../terminalUiStateStore";
-import {
-  LAST_INVOKED_SCRIPT_BY_PROJECT_KEY,
-  LastInvokedScriptByProjectSchema,
-  makeThreadErrorSetter,
-} from "../ChatView.logic";
-import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { makeThreadErrorSetter } from "../ChatView.logic";
+import { useSharedPreference } from "~/hooks/useSettings";
 import { previewEnvironment } from "../../state/preview";
 import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -114,10 +110,8 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
 
   const hasTerminalWriteAccess = () =>
     readEnvironmentScope(environmentId, AuthTerminalOperateScope);
-  const [lastInvokedScriptByProjectId, setLastInvokedScriptByProjectId] = useLocalStorage(
-    LAST_INVOKED_SCRIPT_BY_PROJECT_KEY,
-    {},
-    LastInvokedScriptByProjectSchema,
+  const [lastInvokedScriptByProjectId, setLastInvokedScriptByProjectId] = useSharedPreference(
+    "lastInvokedScriptByProject",
   );
   const storeSetTerminalOpen = useTerminalUiStateStore((s) => s.setTerminalOpen);
   const storeEnsureTerminal = useTerminalUiStateStore((state) => state.ensureTerminal);

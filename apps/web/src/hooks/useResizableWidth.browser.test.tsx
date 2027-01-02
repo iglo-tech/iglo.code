@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { act, render } from "../../test/render";
 import { useResizableWidth } from "./useResizableWidth";
 
-const STORAGE_KEY = "test:responsive-panel-width";
+const STORAGE_KEY = "t3code:preview-panel-width:responsive";
 
 function Panel({ defaultWidth }: { defaultWidth: number }) {
   const { width, setWidth, handlers } = useResizableWidth({

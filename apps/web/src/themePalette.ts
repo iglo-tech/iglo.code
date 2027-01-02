@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import type { EnvironmentTheme } from "@t3tools/contracts/server";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
@@ -250,7 +251,7 @@ function readCustomThemeLibrarySnapshot(): CustomThemeLibrarySnapshot {
 
   let raw: string | null;
   try {
-    raw = window.localStorage.getItem(CUSTOM_THEMES_STORAGE_KEY);
+    raw = browserLocalStorage().getItem(CUSTOM_THEMES_STORAGE_KEY);
   } catch (cause) {
     return { status: "unavailable", reason: "storage-unavailable", cause };
   }
@@ -369,7 +370,7 @@ const publishedThemesAtom = Atom.make((get): ReadonlyArray<EnvironmentTheme> | n
 function readStoredEnvironmentThemes(): ReadonlyArray<ThemeDefinition> {
   try {
     const parsed: unknown = JSON.parse(
-      window.localStorage.getItem(ENVIRONMENT_THEMES_STORAGE_KEY) ?? "null",
+      browserLocalStorage().getItem(ENVIRONMENT_THEMES_STORAGE_KEY) ?? "null",
     );
     return Array.isArray(parsed) ? parseStoredThemes(parsed) : [];
   } catch {
@@ -393,7 +394,7 @@ export const environmentThemeDefinitionsAtom = Atom.make((get) => {
 export function storePublishedEnvironmentThemes(definitions: ReadonlyArray<ThemeDefinition>) {
   if (appAtomRegistry.get(publishedThemesAtom) === null) return;
   try {
-    window.localStorage.setItem(ENVIRONMENT_THEMES_STORAGE_KEY, JSON.stringify(definitions));
+    browserLocalStorage().setItem(ENVIRONMENT_THEMES_STORAGE_KEY, JSON.stringify(definitions));
   } catch {
     // Without the stored copy the next launch paints stock colors until connect.
   }
@@ -604,7 +605,7 @@ function saveCustomThemes(
 ): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(CUSTOM_THEMES_STORAGE_KEY, JSON.stringify(storedThemes));
+    browserLocalStorage().setItem(CUSTOM_THEMES_STORAGE_KEY, JSON.stringify(storedThemes));
     customThemeLibrarySnapshot = { status: "ready", storedThemes, themes };
   } catch (cause) {
     throw new ThemeLibraryStorageError({
@@ -615,6 +616,27 @@ function saveCustomThemes(
     });
   }
   notifyCustomThemeListeners();
+}
+
+const NO_STORED_THEMES: ReadonlyArray<Schema.Json> = [];
+
+/** The library as it is saved, entries this version cannot read included. */
+export function getStoredCustomThemes(): ReadonlyArray<Schema.Json> {
+  const snapshot = getCustomThemeLibrarySnapshot();
+  return snapshot.status === "ready"
+    ? (snapshot.storedThemes as ReadonlyArray<Schema.Json>)
+    : NO_STORED_THEMES;
+}
+
+/** Takes over the library another device saved. Without storage it lasts until a reload. */
+export function replaceStoredCustomThemes(storedThemes: ReadonlyArray<Schema.Json>): void {
+  const themes = parseStoredThemes(storedThemes);
+  try {
+    saveCustomThemes(storedThemes, themes);
+  } catch {
+    customThemeLibrarySnapshot = { status: "ready", storedThemes, themes };
+    notifyCustomThemeListeners();
+  }
 }
 
 function requireWritableCustomThemeLibrary(

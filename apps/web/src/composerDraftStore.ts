@@ -1,3 +1,4 @@
+import { hasLocalStorage, storageKey, wholeLocalStorage } from "~/browserStorage";
 import {
   composerFileAttachmentMimeType,
   composerImageDedupKey,
@@ -160,8 +161,9 @@ type ComposerPersistState =
   | { capturedState: ComposerDraftStoreState }
   | PersistedComposerDraftStoreState;
 
-const composerDraftBaseStorage =
-  typeof localStorage !== "undefined" ? localStorage : createMemoryStorage();
+const composerDraftBaseStorage = hasLocalStorage()
+  ? wholeLocalStorage(COMPOSER_DRAFT_STORAGE_KEY)
+  : createMemoryStorage();
 const composerDraftImages = createComposerDraftImageStorage(composerDraftBaseStorage);
 
 interface ComposerDraftWrite {
@@ -4986,7 +4988,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
       };
     },
     {
-      name: COMPOSER_DRAFT_STORAGE_KEY,
+      name: storageKey(COMPOSER_DRAFT_STORAGE_KEY),
       version: COMPOSER_DRAFT_STORAGE_VERSION,
       storage: composerPersistStorage,
       migrate: migratePersistedComposerDraftStoreState,

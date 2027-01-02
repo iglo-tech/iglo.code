@@ -577,6 +577,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     tests.add("packages/contracts/src/settingScopes.test.ts");
     tests.add("apps/server/src/forkSettingsDefaults.test.ts");
   }
+  if (files.includes("apps/web/index.html")) tests.add("apps/web/src/browserStorage.test.ts");
   // One test file covers every sync-upstream helper.
   if (code.some((file) => SYNC_UPSTREAM.test(file))) {
     tests.add(".agents/skills/sync-upstream/scripts/sync-upstream.test.ts");

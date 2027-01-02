@@ -1,3 +1,4 @@
+import { type BrowserStorageKey } from "~/browserStorage";
 import { useGT } from "gt-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 
@@ -25,7 +26,7 @@ export function FileExplorerPane({
 }: {
   resizable: boolean;
   children: ReactNode;
-  storageKey?: string;
+  storageKey?: BrowserStorageKey;
   defaultWidth?: number;
   defaultWidthFraction?: number;
   minWidth?: number;

@@ -11,7 +11,7 @@ import { readLocalStorageValue, removeLocalStorageItem } from "../hooks/useLocal
 const AUDIO_KEY = "t3code:voice-audio-grant:v1";
 const RAW_AUDIO_KEY = "t3code:voice-raw-audio:v1";
 const CLEANUP_KEY = "t3code:voice-cleanup-grant:v1";
-const savedKey = (id: string) => `${AUDIO_KEY}:saved:${id}`;
+const savedKey = (id: string) => `${AUDIO_KEY}:saved:${id}` as const;
 
 // A cloud choice waited as `pending` until its key was saved, which set the marker.
 const LegacyAudioChoice = Schema.Union([
@@ -44,5 +44,5 @@ export function clearLegacyVoiceChoices(): void {
   const choice = readAudio();
   if (choice && choice !== "off" && "pending" in choice)
     removeLocalStorageItem(savedKey(choice.pending.id));
-  for (const key of [AUDIO_KEY, RAW_AUDIO_KEY, CLEANUP_KEY]) removeLocalStorageItem(key);
+  for (const key of [AUDIO_KEY, RAW_AUDIO_KEY, CLEANUP_KEY] as const) removeLocalStorageItem(key);
 }

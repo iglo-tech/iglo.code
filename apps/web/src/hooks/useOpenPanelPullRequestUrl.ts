@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import { pullRequestReferenceHostTarget } from "@t3tools/client-runtime/change-request-links";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -68,7 +69,7 @@ export function useOpenPanelPullRequestUrl(threadRef: ScopedThreadRef | null) {
   const cachedDetail =
     reference && environmentId
       ? readPullRequestDetailSnapshot(
-          typeof window === "undefined" ? undefined : window.localStorage,
+          typeof window === "undefined" ? undefined : browserLocalStorage(),
           environmentId,
           reference,
         )
@@ -116,7 +117,7 @@ export function readOpenPanelPullRequestUrl(
   );
   if (!reference) return undefined;
   const cachedDetail = readPullRequestDetailSnapshot(
-    typeof window === "undefined" ? undefined : window.localStorage,
+    typeof window === "undefined" ? undefined : browserLocalStorage(),
     environmentId,
     reference,
   );

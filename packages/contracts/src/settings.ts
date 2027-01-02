@@ -28,7 +28,8 @@ import {
 } from "./baseSchemas.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
-import { UsageModelFilter } from "./usage.ts";
+import { UsageModelFilter, UsageProviderKind } from "./usage.ts";
+import { EditorId } from "./editor.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
 import {
@@ -512,6 +513,20 @@ const SavedTelemetryTier = Schema.Unknown.pipe(
   Schema.withDecodingDefault(Effect.succeed(DEFAULT_TELEMETRY_TIER)),
 );
 
+// The Fleet store refuses a value above 1 MiB, and one refused value holds up every other setting.
+const CLIENT_JSON_MAX_BYTES = 1_000_000;
+const fitsFleet = Schema.makeFilter(
+  (value: unknown) =>
+    new TextEncoder().encode(JSON.stringify(value)).length <= CLIENT_JSON_MAX_BYTES ||
+    "Too large to share between devices",
+);
+const ClientJsonList = Schema.Array(Schema.Json)
+  .check(fitsFleet)
+  .pipe(Schema.withDecodingDefault(Effect.succeed([])));
+const ClientJsonRecord = Schema.NullOr(
+  Schema.Record(Schema.String, Schema.Json).check(fitsFleet),
+).pipe(Schema.withDecodingDefault(Effect.succeed(null)));
+
 export const ClientSettingsSchema = Schema.Struct({
   advancedTypography: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   resizeImageAttachments: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
@@ -787,6 +802,90 @@ export const ClientSettingsSchema = Schema.Struct({
   snapShotFlash: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   snapShotAnimations: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   wordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  diffHideTestFiles: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  diffFileTreeOpen: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** The scope picked last in the diff panel; threads without their own pick open on it. */
+  diffDefaultScope: Schema.Literals(["branch", "unstaged", "latest-turn"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("branch" as const)),
+  ),
+  pullRequestFileTreeOpen: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  fileExplorerOpen: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  renderMarkdownFiles: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  renderMarkdownInDialog: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  renderBrowserFiles: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  renderTableFiles: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  renderMermaidFiles: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  pullRequestCommentFilter: Schema.Struct({
+    bots: Schema.Boolean,
+    resolved: Schema.Boolean,
+  }).pipe(Schema.withDecodingDefault(Effect.succeed({ bots: false, resolved: false }))),
+  pullRequestCommentOrder: Schema.Literals(["newest", "oldest"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("newest" as const)),
+  ),
+  linkedPullRequestsSort: Schema.Literals(["ready", "blocked", "updated", "number"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("updated" as const)),
+  ),
+  /** The method picked last; `pullRequestMergeMethodOverrides` names one per repository. */
+  lastPullRequestMergeMethod: PullRequestMergeMethod.pipe(
+    Schema.withDecodingDefault(Effect.succeed("merge" as const)),
+  ),
+  /** List controls of the page, in the web client's own shape. Null opens the page on its defaults. */
+  pullRequestListPreferences: ClientJsonRecord,
+  issueListPreferences: ClientJsonRecord,
+  pullRequestSavedViews: ClientJsonList,
+  issueSavedViews: ClientJsonList,
+  usagePage: Schema.Struct({
+    metric: Schema.Literals(["cost", "tokens", "limits"]),
+    windowDays: Schema.Literals([1, 7, 30, 90]),
+    hiddenProviders: Schema.optionalKey(Schema.Array(UsageProviderKind)),
+  }).pipe(Schema.withDecodingDefault(Effect.succeed({ metric: "limits", windowDays: 30 }))),
+  usageShowOtherModels: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Navigation entry ids. Unknown ids survive a downgrade. */
+  hiddenNavigationEntries: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  sidebarAttentionScope: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  sidebarBotsScope: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** The project filter a new tab opens on. Each tab keeps its own after that. */
+  sidebarProjectScopeKeys: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  sidebarProjectOrder: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  /** The grouping that turning project grouping back on restores. */
+  sidebarLastProjectGrouping: Schema.Literals(["repository", "repository_path"]).pipe(
+    Schema.withDecodingDefault(Effect.succeed("repository" as const)),
+  ),
+  /** One of this server's own addresses, offered first when pairing a device. */
+  defaultAdvertisedEndpointKey: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  preferredEditor: Schema.NullOr(EditorId).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** Keyed by environment and project. What a new worktree thread starts from. */
+  worktreeRepositoriesByProject: Schema.Record(Schema.String, Schema.Array(Schema.String)).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+  worktreeBaseBranchByProject: Schema.Record(Schema.String, Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+  /** Installed themes, in the web client's own shape. */
+  customThemes: ClientJsonList,
+  lastInvokedScriptByProject: Schema.Record(Schema.String, Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+  threadSearchHistory: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  /** Sections the user opened or closed, by id. One without an entry shows its default. */
+  expandedSections: Schema.Record(Schema.String, Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+  /** Closed notices and seen hints, by id, with what the notice needs to know when to return. */
+  dismissedNotices: Schema.Record(
+    Schema.String,
+    Schema.Union([Schema.Boolean, Schema.Finite, Schema.String]),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   broadcastMode: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
   // KaTeX out of the render path entirely.

@@ -1,3 +1,4 @@
+import { storageKey } from "~/browserStorage";
 import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/state/shell";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -125,7 +126,7 @@ function withScope(
   };
 }
 
-const diffPanelStorage = createTabMergedStorage();
+const diffPanelStorage = createTabMergedStorage("t3code:diff-panel-state:v1");
 
 /** Saves all of the thread's picks: a commit or base ref means nothing in another repository. */
 function setThread(
@@ -283,7 +284,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
         }),
     }),
     {
-      name: "t3code:diff-panel-state:v1",
+      name: storageKey("t3code:diff-panel-state:v1"),
       version: 2,
       storage: diffPanelStorage,
       partialize: (state) => ({

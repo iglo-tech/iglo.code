@@ -1,3 +1,4 @@
+import { type BrowserStorageKey, browserLocalStorage } from "~/browserStorage";
 import {
   newestAgentSidebarRowLayout,
   sidebarRowLayoutEditedAt,
@@ -47,18 +48,18 @@ function themeSetsOwnMode(input: {
   return input.defaultAppearance === "" || input.defaultAppearanceSetAt < input.defaultThemeSetAt;
 }
 
-function readAppliedGeneration(storageKey: string): string | null {
+function readAppliedGeneration(storageKey: BrowserStorageKey): string | null {
   if (typeof window === "undefined") return null;
   try {
-    return window.localStorage.getItem(storageKey);
+    return browserLocalStorage().getItem(storageKey);
   } catch {
     return null;
   }
 }
 
-function writeAppliedGeneration(storageKey: string, generation: string): boolean {
+function writeAppliedGeneration(storageKey: BrowserStorageKey, generation: string): boolean {
   try {
-    window.localStorage.setItem(storageKey, generation);
+    browserLocalStorage().setItem(storageKey, generation);
     return true;
   } catch {
     return false;
@@ -73,7 +74,7 @@ function adoptDefaultTheme(): void {
   const { defaultTheme, defaultThemeSetAt } = settings;
   if (settings.clientPreferences?.themePreference?.themeSetAt === defaultThemeSetAt) return;
   const definition = getThemeDefinition(defaultTheme);
-  const storageKey = `${APPLIED_DEFAULT_THEME_STORAGE_PREFIX}${environmentId}`;
+  const storageKey = `${APPLIED_DEFAULT_THEME_STORAGE_PREFIX}${environmentId}` as const;
   const generation = defaultThemeToApply({
     environmentId,
     defaultTheme,
@@ -104,7 +105,7 @@ function adoptDefaultAppearance(): boolean {
   const { defaultAppearance, defaultAppearanceSetAt, clientPreferences } =
     appAtomRegistry.get(themeServerSettingsAtom);
   if (clientPreferences?.themePreference?.appearanceSetAt === defaultAppearanceSetAt) return true;
-  const storageKey = `${APPLIED_DEFAULT_APPEARANCE_STORAGE_PREFIX}${environmentId}`;
+  const storageKey = `${APPLIED_DEFAULT_APPEARANCE_STORAGE_PREFIX}${environmentId}` as const;
   const generation = defaultThemeToApply({
     environmentId,
     defaultTheme: defaultAppearance,

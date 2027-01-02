@@ -190,10 +190,16 @@ describe("browser GitHub routing permissions", () => {
           values.clear();
         },
       };
-      const firstBrowser = Object.assign(new EventTarget(), { localStorage });
-      const secondBrowser = Object.assign(new EventTarget(), { localStorage });
-      const first = ConnectionStorage.makeBrowserPullRequestRoutingPermissions(firstBrowser);
-      const second = ConnectionStorage.makeBrowserPullRequestRoutingPermissions(secondBrowser);
+      const firstBrowser = new EventTarget();
+      const secondBrowser = new EventTarget();
+      const first = ConnectionStorage.makeBrowserPullRequestRoutingPermissions(
+        () => localStorage,
+        firstBrowser,
+      );
+      const second = ConnectionStorage.makeBrowserPullRequestRoutingPermissions(
+        () => localStorage,
+        secondBrowser,
+      );
       const entry = {
         target: new PrimaryConnectionTarget({
           environmentId: EnvironmentId.make("first"),
@@ -241,7 +247,10 @@ describe("browser GitHub routing permissions", () => {
       expect(yield* second.get(entry)).toBe("off");
       expect(yield* first.get(other)).toBe("read");
       expect(
-        yield* ConnectionStorage.makeBrowserPullRequestRoutingPermissions(firstBrowser).get(entry),
+        yield* ConnectionStorage.makeBrowserPullRequestRoutingPermissions(
+          () => localStorage,
+          firstBrowser,
+        ).get(entry),
       ).toBe("off");
 
       yield* first.set(entry, "read-write");

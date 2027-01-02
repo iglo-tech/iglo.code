@@ -1,3 +1,4 @@
+import { type BrowserStorageKey } from "~/browserStorage";
 import { useState } from "react";
 
 import { type ResizableWidthHandlers, useResizableWidth } from "./useResizableWidth";
@@ -21,7 +22,7 @@ const PREVIEW_PANEL_DEFAULT_WIDTH = 540;
 export function usePreviewPanelInlineSize(
   options: {
     readonly enabled?: boolean | undefined;
-    readonly widthStorageKey?: string | undefined;
+    readonly widthStorageKey?: BrowserStorageKey | undefined;
     readonly defaultWidth?: number | undefined;
     readonly container?: HTMLElement | null | undefined;
   } = {},

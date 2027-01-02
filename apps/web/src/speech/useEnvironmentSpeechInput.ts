@@ -55,6 +55,7 @@ import {
   chooseAudioDestination,
   useAudioChoice,
   useRawAudioChoice,
+  markRawAudioHintSeen,
   useRawAudioHintSeen,
 } from "./voiceConsent";
 import {
@@ -234,7 +235,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
   const m = useStableCallback(useMessages());
   const navigate = useNavigate();
   const rawAudioChoice = useRawAudioChoice();
-  const [rawAudioHintSeen, setRawAudioHintSeen] = useRawAudioHintSeen();
+  const rawAudioHintSeen = useRawAudioHintSeen();
   const destination = useVoiceTranscriptionDestination();
   const prepared = destination.prepared;
   const onDevice = destination.onDevice === true;
@@ -683,7 +684,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     }
     if (!destinationSession) return;
     if (rawAudioChoice === null && !rawAudioHintSeen && input.acceptsAudio) {
-      setRawAudioHintSeen(true);
+      markRawAudioHintSeen();
       toastManager.add({
         type: "info",
         title: m(msg("This model accepts audio. You can turn on raw audio in Voice settings.")),

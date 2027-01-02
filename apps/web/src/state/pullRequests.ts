@@ -1,3 +1,4 @@
+import { type BrowserStorageKey, type BrowserStorage, browserLocalStorage } from "~/browserStorage";
 import { findProjectOnChangeRequestHost } from "@t3tools/client-runtime/change-request-links";
 import {
   mergePullRequestLists,
@@ -371,16 +372,19 @@ function observePullRequestSummary(
 }
 
 // Reading localStorage throws where the browser blocks storage; that must not break the page.
-function snapshotStorage(): Storage | undefined {
+function snapshotStorage(): BrowserStorage | undefined {
   if (typeof window === "undefined") return undefined;
   try {
-    return window.localStorage;
+    return browserLocalStorage();
   } catch {
     return undefined;
   }
 }
 
-type ListAnswerStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+type ListAnswerStorage = Pick<
+  BrowserStorage,
+  "getItem" | "setItem" | "removeItem" | "key" | "length"
+>;
 
 const LIST_SCOPE_INDEX_KEY = "t3.pullRequests.listScopes";
 const LIST_SCOPE_KEY_PREFIX = "t3.pullRequests.listScope:";
@@ -409,9 +413,18 @@ const sweptStorages = new WeakSet<ListAnswerStorage>();
  * its assigned projects, so the scope's answers together still cover the whole scope.
  */
 const listScopeKey = ({ projectIds: _projectIds, ...scope }: PullRequestListInput) =>
-  `${LIST_SCOPE_KEY_PREFIX}${JSON.stringify(scope)}`;
+  `${LIST_SCOPE_KEY_PREFIX}${JSON.stringify(scope)}` as const;
+const isListScopeKey = (key: string): key is ReturnType<typeof listScopeKey> =>
+  key.startsWith(LIST_SCOPE_KEY_PREFIX);
+const isLegacySnapshotKey = (
+  key: string | null,
+): key is `${typeof LEGACY_SNAPSHOT_KEY_PREFIX}${string}` =>
+  key?.startsWith(LEGACY_SNAPSHOT_KEY_PREFIX) ?? false;
 
-function readListScope(storage: ListAnswerStorage | undefined, key: string) {
+function readListScope(
+  storage: ListAnswerStorage | undefined,
+  key: ReturnType<typeof listScopeKey>,
+) {
   let raw: string | null = null;
   try {
     raw = storage?.getItem(key) ?? null;
@@ -423,10 +436,10 @@ function readListScope(storage: ListAnswerStorage | undefined, key: string) {
 function sweepLegacySnapshots(storage: ListAnswerStorage): void {
   if (sweptStorages.has(storage)) return;
   sweptStorages.add(storage);
-  const legacy: string[] = [];
+  const legacy: BrowserStorageKey[] = [];
   for (let index = 0; index < storage.length; index++) {
     const key = storage.key(index);
-    if (key?.startsWith(LEGACY_SNAPSHOT_KEY_PREFIX)) legacy.push(key);
+    if (isLegacySnapshotKey(key)) legacy.push(key);
   }
   for (const key of legacy) storage.removeItem(key);
 }
@@ -470,11 +483,11 @@ export function rememberPullRequestListAnswer(
       },
     });
     if (Option.isNone(encoded)) return;
-    const index = Option.getOrElse(
+    const index: ReadonlyArray<string> = Option.getOrElse(
       decodeListScopeIndex(storage.getItem(LIST_SCOPE_INDEX_KEY)),
       () => [],
     );
-    const kept = [key, ...index.filter((held) => held !== key)];
+    const kept = [key, ...index.filter(isListScopeKey).filter((held) => held !== key)];
     for (const evicted of kept.slice(LIST_SCOPE_MAX_KEPT)) storage.removeItem(evicted);
     storage.setItem(key, encoded.value);
     storage.setItem(LIST_SCOPE_INDEX_KEY, JSON.stringify(kept.slice(0, LIST_SCOPE_MAX_KEPT)));

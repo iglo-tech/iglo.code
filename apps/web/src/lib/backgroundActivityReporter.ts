@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import {
   EnvironmentRpcSubscriptionObserver,
@@ -102,10 +103,10 @@ function stableScopeKey(environmentId: EnvironmentId, scope: BackgroundScope): s
 
 function getClientId(): string {
   try {
-    const existing = window.localStorage.getItem(CLIENT_ID_STORAGE_KEY);
+    const existing = browserLocalStorage().getItem(CLIENT_ID_STORAGE_KEY);
     if (existing) return existing;
     const next = randomUUID();
-    window.localStorage.setItem(CLIENT_ID_STORAGE_KEY, next);
+    browserLocalStorage().setItem(CLIENT_ID_STORAGE_KEY, next);
     return next;
   } catch {
     return "ephemeral-browser-client";

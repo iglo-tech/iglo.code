@@ -1,3 +1,4 @@
+import { type BrowserStorageKey, wholeLocalStorage } from "~/browserStorage";
 import { Debouncer } from "@tanstack/react-pacer";
 import * as Equal from "effect/Equal";
 import type { PersistStorage, StorageValue } from "zustand/middleware";
@@ -142,10 +143,13 @@ const recordOf = (field: SavedField | undefined) =>
   typeof field === "string" ? {} : (field ?? {});
 
 /** Local storage for a store of keyed records that keeps the entries other tabs saved. */
-export function createTabMergedStorage(options?: {
-  /** Each companion entry is saved from the same tab as the source entry it describes. */
-  readonly pairedFields?: ReadonlyArray<readonly [sourceField: string, companionField: string]>;
-}): PersistStorage<SavedFields> & {
+export function createTabMergedStorage(
+  key: BrowserStorageKey,
+  options?: {
+    /** Each companion entry is saved from the same tab as the source entry it describes. */
+    readonly pairedFields?: ReadonlyArray<readonly [sourceField: string, companionField: string]>;
+  },
+): PersistStorage<SavedFields> & {
   /**
    * Saves what this tab holds for a record key, or for a field with one value, with the next write:
    * also when it did not change here, and also when this tab holds nothing for it. Naming a record
@@ -154,7 +158,7 @@ export function createTabMergedStorage(options?: {
   claim: (key: string, recordField?: string) => void;
 } {
   const memory = createMemoryStorage();
-  const storage = () => (typeof window === "undefined" ? memory : window.localStorage);
+  const storage = () => (typeof window === "undefined" ? memory : wholeLocalStorage(key));
   const parse = (text: unknown) =>
     typeof text === "string" ? (JSON.parse(text) as StorageValue<SavedFields> | null) : null;
   /** This tab's own state as of its last read or write; entries it still matches were not edited here. */

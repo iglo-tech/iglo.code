@@ -1,3 +1,4 @@
+import { browserSessionStorage } from "~/browserStorage";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -119,7 +120,7 @@ async function applyClientTracingConfig(): Promise<void> {
               window.removeEventListener("pageshow", show);
             };
           },
-          storage: window.sessionStorage,
+          storage: browserSessionStorage(),
           resource: CLIENT_TRACING_RESOURCE,
         }),
       ),

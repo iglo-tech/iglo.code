@@ -389,7 +389,6 @@ export function resolveThreadPanelPullRequestAction(
 }
 
 // One saved order for the Summary comments and the Timeline, kept across pull requests.
-export const PULL_REQUEST_COMMENT_ORDER_STORAGE_KEY = "t3code:pull-request-comment-order:v1";
 export const PullRequestCommentOrderSchema = Schema.Literals(["newest", "oldest"]);
 
 export function orderPullRequestComments<T extends { readonly createdAt: string }>(

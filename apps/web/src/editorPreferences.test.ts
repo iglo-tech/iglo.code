@@ -26,10 +26,10 @@ vi.mock("./state/session", () => ({
   readEnvironmentScope: (environmentId: string, scope: string) =>
     scope === AuthOrchestrationOperateScope && state.allowed.has(environmentId),
 }));
-vi.mock("./hooks/useLocalStorage", () => ({
-  getLocalStorageItem: state.getPreference,
-  setLocalStorageItem: state.setPreference,
-  useLocalStorage: vi.fn(),
+vi.mock("./hooks/useSettings", () => ({
+  getClientSettings: () => ({ preferredEditor: state.getPreference() }),
+  saveSharedPreference: state.setPreference,
+  useSharedPreference: vi.fn(),
 }));
 
 import { useOpenInPreferredEditor } from "./editorPreferences";

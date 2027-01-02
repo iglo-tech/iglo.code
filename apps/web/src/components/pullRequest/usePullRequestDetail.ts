@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import { useAtomValue } from "@effect/atom-react";
 import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-request-checks";
 import { pullRequestPendingEditsFor } from "@t3tools/client-runtime/state/pull-requests";
@@ -114,7 +115,7 @@ export function usePullRequestDetail(
   });
   const [cachedDetail, setCachedDetail] = useState(() =>
     readPullRequestDetailSnapshot(
-      typeof window === "undefined" ? undefined : window.localStorage,
+      typeof window === "undefined" ? undefined : browserLocalStorage(),
       environmentId,
       reference,
     ),
@@ -125,7 +126,7 @@ export function usePullRequestDetail(
     setCachedDetail(
       detailQuery.data ??
         readPullRequestDetailSnapshot(
-          typeof window === "undefined" ? undefined : window.localStorage,
+          typeof window === "undefined" ? undefined : browserLocalStorage(),
           environmentId,
           reference,
         ),

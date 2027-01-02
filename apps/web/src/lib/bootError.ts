@@ -1,3 +1,4 @@
+import { browserSessionStorage } from "~/browserStorage";
 import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 const FALLBACK_TRIAGE_COMMAND = "iglo.code triage";
@@ -149,8 +150,8 @@ function readEnvironment(bridge: DesktopBridge | undefined): BootErrorEnvironmen
 /** Opens More options by default when startup already failed in this tab a moment ago. */
 function isRepeatFailure(now: number) {
   try {
-    const previous = Number(sessionStorage.getItem(LAST_FAILURE_KEY));
-    sessionStorage.setItem(LAST_FAILURE_KEY, String(now));
+    const previous = Number(browserSessionStorage().getItem(LAST_FAILURE_KEY));
+    browserSessionStorage().setItem(LAST_FAILURE_KEY, String(now));
     return now - previous < REPEAT_FAILURE_MS;
   } catch {
     return false;

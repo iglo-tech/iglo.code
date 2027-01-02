@@ -1,14 +1,15 @@
 import { T, useGT, useMessages, select } from "gt-react";
 import { BookmarkIcon, CheckIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";
-import type * as Schema from "effect/Schema";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import {
   SAVED_VIEW_NAME_MAX_LENGTH,
   savedViewNameError,
   savedViewSelection,
 } from "@t3tools/client-runtime/saved-views";
 
-import { getLocalStorageItem, useLocalStorage } from "../hooks/useLocalStorage";
+import { persistClientSettingsUpdate, useClientSettings } from "../hooks/useSettings";
 import { randomUUID } from "../lib/utils";
 import { Button } from "./ui/button";
 import {
@@ -38,9 +39,8 @@ export interface SavedView<Preferences> {
  * is the schema's decoded shape, which may spell absent fields as `undefined`.
  */
 export interface SavedViewsKind<Preferences extends Stored, Stored, Encoded> {
-  readonly storageKey: string;
-  readonly schema: Schema.Codec<ReadonlyArray<SavedView<Stored>>, Encoded>;
-  readonly empty: ReadonlyArray<SavedView<Stored>>;
+  readonly setting: "pullRequestSavedViews" | "issueSavedViews";
+  readonly schema: Schema.Codec<SavedView<Stored>, Encoded>;
   /** Picks whole translated sentences for this list; never inject it into copy. */
   readonly list: "pullRequest" | "issue";
   /** `msg()` text, resolved where it renders. */
@@ -51,6 +51,9 @@ export interface SavedViewsKind<Preferences extends Stored, Stored, Encoded> {
   readonly normalize: (preferences: Stored) => Preferences;
   readonly matches: (view: SavedView<Stored>, preferences: Preferences) => boolean;
 }
+
+const hasId = (view: Schema.Json, id: string) =>
+  typeof view === "object" && view !== null && "id" in view && view.id === id;
 
 export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
   kind,
@@ -63,7 +66,10 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const [views, setViews] = useLocalStorage(kind.storageKey, kind.empty, kind.schema);
+  const saved = useClientSettings((settings) => settings[kind.setting]);
+  // A newer version can save a view this one cannot read. It stays saved without being listed.
+  const readView = Schema.decodeUnknownOption(kind.schema);
+  const views = saved.flatMap((view) => Option.toArray(readView(view)));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ id?: string; name: string } | null>(null);
   const inputId = useId();
@@ -81,56 +87,35 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
     },
   )}`;
 
-  function persist(
-    update: (current: ReadonlyArray<SavedView<Stored>>) => ReadonlyArray<SavedView<Stored>>,
+  /** False when saving failed, which the settings report themselves. */
+  async function persist(
+    update: (current: ReadonlyArray<Schema.Json>) => ReadonlyArray<Schema.Json>,
   ) {
-    let written: ReadonlyArray<SavedView<Stored>> | undefined;
-    setViews((current) => {
-      written = update(current);
-      return written;
-    });
-    // The shared hook logs storage failures. Keep the editor open and explain when saving failed.
     try {
-      if (
-        written &&
-        JSON.stringify(getLocalStorageItem(kind.storageKey, kind.schema)) ===
-          JSON.stringify(written)
-      ) {
-        return true;
-      }
+      await persistClientSettingsUpdate((current) => ({
+        ...current,
+        [kind.setting]: update(current[kind.setting]),
+      }));
+      return true;
     } catch {
-      // A browser policy can deny reads as well as writes.
+      return false;
     }
-    toastManager.add({
-      type: "error",
-      title: gt`${select(
-        { list: kind.list },
-        {
-          pullRequest: "Could not save PR views",
-          other: "Could not save issue views",
-        },
-      )}`,
-      description: gt`Local storage is unavailable or full. Try again after freeing space or allowing storage.`,
-    });
-    return false;
   }
 
-  function saveName() {
+  const replaceView = (id: string, patch: Partial<Record<"name" | "preferences", Schema.Json>>) =>
+    persist((current) =>
+      current.map((view) =>
+        hasId(view, id) ? { ...(view as Schema.JsonObject), ...patch } : view,
+      ),
+    );
+  const currentPreferences = () => ({ ...kind.normalize(preferences) }) as Schema.JsonObject;
+
+  async function saveName() {
     if (!editor || nameError) return;
     const id = editor.id ?? randomUUID();
     const name = editor.name.trim();
     const editingId = editor.id;
-    let missing = false;
-    const saved = persist((current) => {
-      if (editingId && !current.some((view) => view.id === editingId)) {
-        missing = true;
-        return current;
-      }
-      return editingId
-        ? current.map((view) => (view.id === editingId ? { ...view, name } : view))
-        : [...current, { id, name, preferences: kind.normalize(preferences) }];
-    });
-    if (missing) {
+    if (editingId && !views.some((view) => view.id === editingId)) {
       setEditor((current) => (current ? { name: current.name } : null));
       toastManager.add({
         type: "error",
@@ -139,7 +124,10 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
       });
       return;
     }
-    if (!saved) return;
+    const savedName = editingId
+      ? await replaceView(editingId, { name })
+      : await persist((current) => [...current, { id, name, preferences: currentPreferences() }]);
+    if (!savedName) return;
     setSelectedId(id);
     setEditor(null);
   }
@@ -202,13 +190,7 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
               {modified ? (
                 <MenuItem
                   onClick={() =>
-                    persist((current) =>
-                      current.map((view) =>
-                        view.id === selectedView.id
-                          ? { ...view, preferences: kind.normalize(preferences) }
-                          : view,
-                      ),
-                    )
+                    void replaceView(selectedView.id, { preferences: currentPreferences() })
                   }
                 >
                   <T>Update saved view</T>
@@ -219,8 +201,9 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
               </MenuItem>
               <MenuItem
                 variant="destructive"
-                onClick={() => {
-                  if (persist((current) => current.filter((view) => view.id !== selectedView.id)))
+                onClick={async () => {
+                  const { id } = selectedView;
+                  if (await persist((current) => current.filter((view) => !hasId(view, id))))
                     setSelectedId(null);
                 }}
               >
@@ -241,7 +224,7 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
             className="flex min-h-0 flex-col"
             onSubmit={(event) => {
               event.preventDefault();
-              saveName();
+              void saveName();
             }}
           >
             <DialogHeader>
@@ -263,7 +246,7 @@ export function SavedViewsMenu<Preferences extends Stored, Stored, Encoded>({
                     )}`}
               </DialogTitle>
               <DialogDescription>
-                <T>Save your search, filters, and sort order on this device.</T>
+                <T>Save your search, filters, and sort order for all your devices.</T>
               </DialogDescription>
             </DialogHeader>
             <DialogPanel>

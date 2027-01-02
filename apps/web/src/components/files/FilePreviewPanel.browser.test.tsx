@@ -216,7 +216,11 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
   confirmProjectFileQueryData: () => true,
 }));
 
-import { __resetClientSettingsPersistenceForTests } from "~/hooks/useSettings";
+import {
+  __resetClientSettingsPersistenceForTests,
+  __setClientSettingsForTests,
+  getClientSettings,
+} from "~/hooks/useSettings";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { buildFileReviewComment } from "~/reviewCommentContext";
 import { shouldTypeToFocusComposer } from "~/components/chat/composerFocusRedirect";
@@ -225,10 +229,8 @@ import FilePreviewPanel from "./FilePreviewPanel";
 const environmentId = EnvironmentId.make("markdown-preview-test");
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };
 function setup() {
-  const keys = ["t3code.fileExplorerOpen", "t3code.renderMarkdown"];
-  const previous = keys.map((key) => localStorage.getItem(key));
-  localStorage.setItem(keys[0]!, "false");
-  localStorage.setItem(keys[1]!, "true");
+  const settings = getClientSettings();
+  __setClientSettingsForTests({ ...settings, fileExplorerOpen: false, renderMarkdownFiles: true });
   state.file = null;
   state.readError = null;
   state.fileRefresh.mockReset();
@@ -243,11 +245,7 @@ function setup() {
   state.writeFile.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   return {
     [Symbol.dispose]() {
-      for (const [index, key] of keys.entries()) {
-        const value = previous[index];
-        if (value == null) localStorage.removeItem(key);
-        else localStorage.setItem(key, value);
-      }
+      __setClientSettingsForTests(settings);
     },
   };
 }
@@ -807,7 +805,7 @@ describe("source file scroll", () => {
       expectedIncludedLine,
     }) => {
       using _settings = setup();
-      localStorage.setItem("t3code.renderMarkdown", "false");
+      __setClientSettingsForTests({ ...getClientSettings(), renderMarkdownFiles: false });
       const style = document.createElement("style");
       style.textContent = appCss;
       document.head.append(style);
@@ -1015,7 +1013,7 @@ describe("unchanged workspace previews", () => {
     { path: "clip.wav", selector: "audio", url: SILENT_WAV },
   ])("keeps $path loaded across commands and reloads it on refresh", async (file) => {
     using _settings = setup();
-    localStorage.setItem("t3code.fileExplorerOpen", "true");
+    __setClientSettingsForTests({ ...getClientSettings(), fileExplorerOpen: true });
     state.assetUrl = {
       _tag: "Success",
       url: file.url,
@@ -1074,7 +1072,7 @@ describe("workspace browser preview refresh", () => {
   ])("$label", async ({ relativePath, workspaceMutationId, withFileRevision }) => {
     using _settings = setup();
     using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(true);
-    localStorage.setItem("t3code.fileExplorerOpen", "true");
+    __setClientSettingsForTests({ ...getClientSettings(), fileExplorerOpen: true });
     const isPdf = relativePath.endsWith(".pdf");
     const mediaType = isPdf ? "application/pdf" : "text/html";
     const v1Url = `data:${mediaType},v1`;
@@ -1804,7 +1802,7 @@ describe("source file highlight quoting", () => {
 
 it("saves every file selected in the explorer and carries on past one that fails", async () => {
   using _settings = setup();
-  localStorage.setItem("t3code.fileExplorerOpen", "true");
+  __setClientSettingsForTests({ ...getClientSettings(), fileExplorerOpen: true });
   const relativePath = "report:12-15";
   state.file = { relativePath, contents: "a\n", byteLength: 2, truncated: false };
   await using screen = await render(filePreview(relativePath));

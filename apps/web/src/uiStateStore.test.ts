@@ -135,7 +135,6 @@ describe("uiStateStore persistence", () => {
     const local = useUiStateStore.getState();
     const earlier = "2026-02-25T12:30:00.000Z";
     const later = "2026-02-25T12:35:00.000Z";
-    local.setProjectExpanded("local", false);
     local.markThreadVisited("local", earlier);
     local.markThreadVisited("shared", earlier);
     local.markThreadUnread("unread", earlier);
@@ -151,7 +150,7 @@ describe("uiStateStore persistence", () => {
 
     expect(JSON.parse(localStorageStub.getItem(PERSISTED_STATE_KEY)!)).toMatchObject({
       pullRequestMergeMethod: "squash",
-      projectExpandedById: { local: false, other: false },
+      projectExpandedById: { other: false },
       threadLastVisitedAtById: {
         local: earlier,
         other: later,
@@ -159,30 +158,6 @@ describe("uiStateStore persistence", () => {
         unread: "2026-02-25T12:29:59.999Z",
       },
     });
-  });
-
-  it("restores each tab's own project filter after a reload", async () => {
-    const openTab = () =>
-      Object.assign(new EventTarget(), {
-        localStorage: localStorageStub,
-        sessionStorage: createLocalStorageStub(),
-      });
-    const load = async (tab: ReturnType<typeof openTab>) => {
-      vi.stubGlobal("window", tab);
-      vi.stubGlobal("sessionStorage", tab.sessionStorage);
-      vi.resetModules();
-      return (await import("./uiStateStore")).useUiStateStore;
-    };
-    const tabA = openTab();
-    const tabB = openTab();
-
-    (await load(tabA)).getState().setSidebarProjectScopeKeys(["project-a"]);
-    tabA.dispatchEvent(new Event("beforeunload"));
-    (await load(tabB)).getState().setSidebarProjectScopeKeys(["project-b"]);
-    tabB.dispatchEvent(new Event("beforeunload"));
-
-    expect((await load(tabB)).getState().sidebarProjectScopeKeys).toEqual(["project-b"]);
-    expect((await load(tabA)).getState().sidebarProjectScopeKeys).toEqual(["project-a"]);
   });
 
   it("persists raw UI preferences including thread visit markers", () => {

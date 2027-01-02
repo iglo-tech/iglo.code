@@ -1,3 +1,4 @@
+import { browserLocalStorage } from "~/browserStorage";
 import { getMessages, msg } from "gt-react";
 import {
   ClientCapabilities,
@@ -204,10 +205,10 @@ const analyticsDevice = {
   labs: getClientLabs,
   id: Effect.sync(
     Option.liftThrowable(() => {
-      const existing = window.localStorage.getItem(ANALYTICS_DEVICE_ID_KEY);
+      const existing = browserLocalStorage().getItem(ANALYTICS_DEVICE_ID_KEY);
       if (existing) return existing;
       const created = randomUUID();
-      window.localStorage.setItem(ANALYTICS_DEVICE_ID_KEY, created);
+      browserLocalStorage().setItem(ANALYTICS_DEVICE_ID_KEY, created);
       return created;
     }),
   ),

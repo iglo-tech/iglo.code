@@ -94,11 +94,17 @@ vi.mock("~/state/filesystem", () => ({
   useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
   filesystemEnvironment: { taskFolder: () => state.taskFolder },
 }));
-vi.mock("~/hooks/useSettings", () => ({
-  useClientSettings: (select: (settings: ClientSettings) => unknown) =>
-    select({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: state.diffFilesCollapsed }),
-  updateClientSettings: async () => {},
-}));
+vi.mock("~/hooks/useSettings", async () => {
+  const { useState } = await import("react");
+  return {
+    useClientSettings: (select: (settings: ClientSettings) => unknown) =>
+      select({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: state.diffFilesCollapsed }),
+    updateClientSettings: async () => {},
+    getClientSettings: () => DEFAULT_CLIENT_SETTINGS,
+    useSharedPreference: <Key extends keyof ClientSettings>(key: Key) =>
+      useState(DEFAULT_CLIENT_SETTINGS[key]),
+  };
+});
 vi.mock("~/hooks/useTheme", () => ({
   useRenderedAppearance: () => "dark",
   getRenderedAppearance: () => "dark",

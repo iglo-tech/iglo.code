@@ -139,7 +139,6 @@ import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import {
   canResumeThread,
   deriveProviderExtensionStatuses,
@@ -491,7 +490,7 @@ import {
   shouldRefocusComposerOnWindowFocus,
   hasCompactableConversation,
 } from "./ChatView.logic";
-import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { dismissNotice, useDismissedNotices } from "~/sharedViewState";
 import { useComposerHandleContext } from "../composerHandleContext";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { assetEnvironment } from "../state/assets";
@@ -581,8 +580,6 @@ type ChatViewProps =
       routeKind: "draft";
       draftId: DraftId;
     };
-
-const DismissedFallbackWindowSchema = Schema.NullOr(Schema.String);
 
 const ignoreComposerFocus = () => {};
 
@@ -2140,12 +2137,10 @@ export default function ChatView(props: ChatViewProps) {
       ? (activeRuntime?.providerInstanceId ?? activeThread?.modelSelection.instanceId ?? null)
       : null,
   });
-  const [resumeCompactionPermanentlyDismissed, setResumeCompactionPermanentlyDismissed] =
-    useLocalStorage(
-      `t3code:resume-compaction-dismissed:${environmentId}:${activeProviderInstanceId ?? "claudeAgent"}`,
-      false,
-      Schema.Boolean,
-    );
+  const dismissedNotices = useDismissedNotices();
+  const resumeCompactionNotice = `resume-compaction:${environmentId}:${activeProviderInstanceId ?? "claudeAgent"}`;
+  const resumeCompactionPermanentlyDismissed =
+    dismissedNotices === null || Boolean(dismissedNotices[resumeCompactionNotice]);
   const nativeResumeCompactionDismissed = hasDismissedResumeCompaction(
     (serverProjection?.runtimeRequests ?? [])
       .filter((request) => request.kind === "user_input" && request.status === "resolved")
@@ -2154,21 +2149,16 @@ export default function ChatView(props: ChatViewProps) {
         payload: { answers: request.answers },
       })),
   );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists the server-reported resume compaction dismissal to localStorage
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves the server-reported resume compaction dismissal to the shared preferences
   useEffect(() => {
     if (nativeResumeCompactionDismissed && !resumeCompactionPermanentlyDismissed) {
-      setResumeCompactionPermanentlyDismissed(true);
+      dismissNotice(resumeCompactionNotice);
     }
   }, [
     nativeResumeCompactionDismissed,
     resumeCompactionPermanentlyDismissed,
-    setResumeCompactionPermanentlyDismissed,
+    resumeCompactionNotice,
   ]);
-  const [dismissedFallbackWindow, setDismissedFallbackWindow] = useLocalStorage(
-    `t3code:fallback-notice-dismissed:${environmentId}`,
-    null,
-    DismissedFallbackWindowSchema,
-  );
   const providerStatusDismissalKey = getProviderStatusDismissalKey(
     providerEnvironmentId,
     activeProviderStatus,
@@ -3409,7 +3399,8 @@ export default function ChatView(props: ChatViewProps) {
       fallback &&
       fallbackSelection &&
       defaultSelection &&
-      fallbackWindow !== dismissedFallbackWindow
+      dismissedNotices !== null &&
+      fallbackWindow !== dismissedNotices[`fallback:${environmentId}`]
         ? [
             modelFallbackBannerItem(
               {
@@ -3426,7 +3417,7 @@ export default function ChatView(props: ChatViewProps) {
                 timestampFormat,
                 onUseDefault: () =>
                   onProviderModelSelectStable(defaultSelection.instanceId, defaultSelection.model),
-                onDismiss: () => setDismissedFallbackWindow(fallbackWindow),
+                onDismiss: () => dismissNotice(`fallback:${environmentId}`, fallbackWindow ?? true),
               },
               messages,
             ),

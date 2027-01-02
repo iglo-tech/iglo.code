@@ -1,6 +1,8 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 import * as Schema from "effect/Schema";
 
+import { getClientSettings, saveSharedPreference } from "~/hooks/useSettings";
+
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   ISSUE_LIST_MAX_EXCLUDED_PROJECTS,
@@ -32,8 +34,6 @@ const DEFAULT_ISSUE_LIST_PREFERENCES = {
   status: "open",
 } as const satisfies IssueListPreferences;
 
-const STORAGE_KEY = "t3.issues.preferences";
-
 const TEXT_MAX = 200;
 const LABELS_MAX = 20;
 const BoundedPreference = Schema.String.check(Schema.isMaxLength(TEXT_MAX));
@@ -55,12 +55,6 @@ export const IssueListPreferencesSchema = Schema.Struct({
   order: Schema.optional(Schema.Literal("created")),
 });
 const decodePreferences = Schema.decodeUnknownOption(IssueListPreferencesSchema);
-
-type PreferenceStorage = Pick<Storage, "getItem" | "setItem">;
-
-function storage(): PreferenceStorage | undefined {
-  return typeof window === "undefined" ? undefined : window.localStorage;
-}
 
 /** Only list controls are remembered. The selected issue remains a URL and right-panel concern. */
 export function issueListPreferences(search: {
@@ -95,22 +89,15 @@ export function issueListPreferences(search: {
 }
 
 export function readIssueListPreferences(): IssueListPreferences {
-  try {
-    const raw = storage()?.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_ISSUE_LIST_PREFERENCES;
-    const decoded = decodePreferences(JSON.parse(raw));
-    return decoded._tag === "Some"
-      ? issueListPreferences(decoded.value)
-      : DEFAULT_ISSUE_LIST_PREFERENCES;
-  } catch {
-    return DEFAULT_ISSUE_LIST_PREFERENCES;
-  }
+  const decoded = decodePreferences(getClientSettings().issueListPreferences);
+  return decoded._tag === "Some"
+    ? issueListPreferences(decoded.value)
+    : DEFAULT_ISSUE_LIST_PREFERENCES;
 }
 
 export function writeIssueListPreferences(preferences: IssueListPreferences): void {
-  try {
-    storage()?.setItem(STORAGE_KEY, JSON.stringify(issueListPreferences(preferences)));
-  } catch {
-    // Storage can be full or forbidden; the page still works with defaults.
-  }
+  void saveSharedPreference(
+    "issueListPreferences",
+    issueListPreferences(preferences) as unknown as Schema.JsonObject,
+  );
 }

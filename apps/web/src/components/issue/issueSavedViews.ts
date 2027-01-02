@@ -25,11 +25,8 @@ function issueViewMatches(
 }
 
 export const ISSUE_SAVED_VIEWS = {
-  storageKey: "t3.issues.savedViews",
-  schema: Schema.Array(
-    Schema.Struct({ ...SavedViewIdentity.fields, preferences: IssueListPreferencesSchema }),
-  ),
-  empty: [],
+  setting: "issueSavedViews",
+  schema: Schema.Struct({ ...SavedViewIdentity.fields, preferences: IssueListPreferencesSchema }),
   list: "issue",
   placeholder: msg("Issues Assigned to Me"),
   suggestedName: (preferences) =>

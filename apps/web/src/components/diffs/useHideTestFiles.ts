@@ -1,9 +1,5 @@
-import * as Schema from "effect/Schema";
-
-import { useLocalStorage } from "~/hooks/useLocalStorage";
-
-const HIDE_TEST_FILES_STORAGE_KEY = "t3code.diffHideTestFiles";
+import { useSharedPreference } from "~/hooks/useSettings";
 
 export function useHideTestFiles() {
-  return useLocalStorage(HIDE_TEST_FILES_STORAGE_KEY, false, Schema.Boolean);
+  return useSharedPreference("diffHideTestFiles");
 }
