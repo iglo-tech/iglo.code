@@ -72,7 +72,11 @@ interface CheckpointRequest {
 }
 
 export const ThreadCheckpoints = Context.Reference<{
-  readonly prepareManual: (run: OrchestrationV2Run) => Effect.Effect<Checkpoint | undefined>;
+  /** Undefined leaves `/compact` to the thread's provider, as when its prompt cache is warm. */
+  readonly prepareManual: (
+    run: OrchestrationV2Run,
+    canCompactNatively: Effect.Effect<boolean>,
+  ) => Effect.Effect<Checkpoint | undefined>;
   readonly rebuildLegacy: (
     handoff: OrchestrationV2ContextHandoff,
   ) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffTaskStatusError>;
@@ -444,7 +448,7 @@ export const layer = Layer.effect(
     const selection = (thread: { readonly projectId: ProjectId }) =>
       Effect.map(settings.getSettings, (value) => target(value, thread.projectId));
     const cacheWarmAt = (threadId: ThreadId, sourceRunId: RunId, resumeAtMs: number) =>
-      projections.getUsageLimitPromptCacheExpiry(threadId, sourceRunId).pipe(
+      projections.getPromptCacheExpiry(threadId, sourceRunId).pipe(
         Effect.map((expiry) => expiry !== undefined && expiry > resumeAtMs),
         Effect.orElseSucceed(() => false),
       );
@@ -673,7 +677,7 @@ export const layer = Layer.effect(
     }: Candidate) {
       // The generation slot and individual calls can finish after a reset update.
       const mayPrepare = Effect.gen(function* () {
-        const expiry = yield* projections.getUsageLimitPromptCacheExpiry(id, latestRunId);
+        const expiry = yield* projections.getPromptCacheExpiry(id, latestRunId);
         const now = yield* DateTime.now;
         const [candidate] = yield* projections.getLimitRecoveryCandidates({
           threadId: id,
@@ -776,8 +780,17 @@ export const layer = Layer.effect(
     });
 
     const prepareManual = Effect.fn("ThreadCheckpoints.prepareManual")(
-      function* (run: OrchestrationV2Run) {
+      function* (run: OrchestrationV2Run, canCompactNatively: Effect.Effect<boolean>) {
         if (run.freshContext || run.status !== "starting") return;
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+        if ((yield* cacheWarmAt(run.threadId, run.id, nowMs)) && (yield* canCompactNatively)) {
+          yield* Effect.logInfo("Thread checkpoint skipped", {
+            threadId: run.threadId,
+            runId: run.id,
+            reason: "native-prompt-cache-warm",
+          });
+          return;
+        }
         const snapshot = yield* read(run.threadId, run.id, false);
         if (
           !snapshot ||

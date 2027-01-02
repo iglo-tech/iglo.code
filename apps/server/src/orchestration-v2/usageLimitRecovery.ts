@@ -1,9 +1,11 @@
 import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2AppThread,
-  OrchestrationV2Command,
-  OrchestrationV2LimitRecovery,
-  OrchestrationV2Run,
+import {
+  isCompactionCommandMessage,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2Command,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2LimitRecovery,
+  type OrchestrationV2Run,
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -68,6 +70,24 @@ export function workflowOwnsRun(
   }
   return false;
 }
+
+const LIMIT_COMPACTION_ID_PREFIX = "limit-compact:";
+export const limitCompactionMessageId = (
+  threadId: OrchestrationV2AppThread["id"],
+  failedRunId: OrchestrationV2Run["id"],
+) => MessageId.make(`${LIMIT_COMPACTION_ID_PREFIX}${threadId}:${failedRunId}`);
+
+/** The `/compact` that repeats one its provider's usage limit refused, on the compaction model. */
+export const isLimitCompaction = (
+  message: Pick<
+    OrchestrationV2ConversationMessage,
+    "id" | "role" | "text" | "attachments" | "createdBy" | "creationSource"
+  >,
+): boolean =>
+  message.id.startsWith(LIMIT_COMPACTION_ID_PREFIX) &&
+  message.createdBy === "agent" &&
+  message.creationSource === "server" &&
+  isCompactionCommandMessage(message);
 
 export const MAX_OVERDUE_ARM_MS = USAGE_LIMIT_MAX_OVERDUE_ARM_MS;
 

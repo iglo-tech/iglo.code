@@ -1185,7 +1185,8 @@ export interface ProjectionStoreV2Shape {
     readonly autoResume: boolean;
     readonly snooze: boolean;
   }) => Effect.Effect<ReadonlyArray<LimitRecoveryRow>, ProjectionStoreV2Error>;
-  readonly getUsageLimitPromptCacheExpiry: (
+  /** Reported cache expiry for the native session and model of a starting or failed run. */
+  readonly getPromptCacheExpiry: (
     threadId: ThreadId,
     sourceRunId: RunId,
   ) => Effect.Effect<number | undefined, ProjectionStoreV2Error>;
@@ -8451,9 +8452,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       Effect.mapError((cause) => new ProjectionStoreSetupError({ cause })),
     );
 
-    const getUsageLimitPromptCacheExpiry = Effect.fn(
-      "ProjectionStore.getUsageLimitPromptCacheExpiry",
-    )(
+    const getPromptCacheExpiry = Effect.fn("ProjectionStore.getPromptCacheExpiry")(
       function* (threadId: ThreadId, sourceRunId: RunId) {
         const [destination] = yield* sql<{
           source: string;
@@ -8472,7 +8471,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           LEFT JOIN orchestration_v2_projection_run_attempts attempt
             ON attempt.attempt_id = json_extract(source.payload_json, '$.activeAttemptId')
           WHERE source.run_id = ${sourceRunId} AND source.thread_id = ${threadId}
-            AND source.status = 'failed' AND provider.provider_instance_id = thread.provider_instance_id
+            AND source.status IN ('starting', 'failed') AND provider.provider_instance_id = thread.provider_instance_id
         `;
         if (!destination) return;
         const source = yield* decodeRunPayload(destination.source);
@@ -16989,7 +16988,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getProviderControlContext: readOnReader(getProviderControlContext),
       getLimitRecoveryCandidates: readOnReader(getLimitRecoveryCandidates),
       getLimitRecoveryWakeAt: readOnReader(getLimitRecoveryWakeAt),
-      getUsageLimitPromptCacheExpiry: readOnReader(getUsageLimitPromptCacheExpiry),
+      getPromptCacheExpiry: readOnReader(getPromptCacheExpiry),
       getRecoveryThreadIds: readOnReader(getRecoveryThreadIds),
       endDeletedThreadProviderWork,
       getUnreadableThreadIds: readOnReader(getUnreadableThreadIds),

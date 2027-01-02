@@ -71,6 +71,9 @@ import type * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
+import { providerThreadCompacts } from "./ForkCompactionSupport.ts";
+import { isLimitCompaction } from "./usageLimitRecovery.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   makeFindRemovedWorktree,
@@ -608,6 +611,9 @@ export const layer: Layer.Layer<
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     // Optional so the orchestration core keeps running without the provider registry in tests.
     const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+    const usageSources = Option.getOrUndefined(
+      yield* Effect.serviceOption(UsageLimitSources.UsageLimitSources),
+    );
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
@@ -5490,6 +5496,36 @@ export const layer: Layer.Layer<
         ),
     );
 
+    const canCompactNatively = Effect.fn("ProviderTurnStartService.canCompactNatively")(
+      function* (run: OrchestrationV2Run) {
+        const { providerThreads } = yield* projectionStore.getThreadRecords(
+          run.threadId,
+          ["providerThreads"],
+          { providerThreadIds: run.providerThreadId === null ? [] : [run.providerThreadId] },
+        );
+        const providerThread = providerThreads.find(({ id }) => id === run.providerThreadId);
+        if (!providerThread || !(yield* providerThreadCompacts(providerSessions, providerThread)))
+          return false;
+        const { instanceId, model } = run.modelSelection;
+        const provider = Option.isSome(providerRegistry)
+          ? (yield* providerRegistry.value.getProviders).find(
+              (candidate) => candidate.instanceId === instanceId,
+            )
+          : undefined;
+        if (!provider) return !(yield* launches.quotaState(instanceId, model)).exhausted;
+        const limit = yield* DelegateLaunches.activeProviderQuotaLimit({
+          provider,
+          model,
+          nowMs: DateTime.toEpochMillis(yield* DateTime.now),
+          graceMinutes: null,
+          launches,
+          usageSources,
+        });
+        return limit === null;
+      },
+      Effect.orElseSucceed(() => false),
+    );
+
     const startWithWorkspaceLease: ProviderTurnStartServiceV2Shape["start"] = Effect.fn(
       "ProviderTurnStartService.start",
     )(
@@ -5597,12 +5633,21 @@ export const layer: Layer.Layer<
             ),
             Effect.flatMap((message) =>
               message !== undefined && isCompactionCommandMessage(message)
-                ? projectionStore.getRun(input.threadId, input.runId)
+                ? projectionStore
+                    .getRun(input.threadId, input.runId)
+                    .pipe(Effect.map((run) => (run === undefined ? undefined : { run, message })))
                 : Effect.undefined,
             ),
             Effect.orElseSucceed(() => undefined),
-            Effect.flatMap((run) =>
-              run === undefined ? Effect.undefined : threadCheckpoints.prepareManual(run),
+            Effect.flatMap((compaction) =>
+              compaction === undefined
+                ? Effect.undefined
+                : threadCheckpoints.prepareManual(
+                    compaction.run,
+                    isLimitCompaction(compaction.message)
+                      ? Effect.succeed(false)
+                      : canCompactNatively(compaction.run),
+                  ),
             ),
           );
           let policyPaths: ReadonlyArray<string> = [];

@@ -29,10 +29,14 @@ import { msg } from "gt-i18n";
 /** Fork: the server's context-limit `/compact` travels as an ordinary automatic compaction. */
 export type CompactionReason = OrchestrationV2IdleCompaction | "contextLimit";
 
-/** Why iglo.code sent this `/compact`, telling the fork's context-limit compaction apart. */
+/**
+ * Why iglo.code sent this `/compact`, telling the fork's context-limit compaction apart. A repeat of
+ * one the usage limit refused (`limit-compact:`) has no reason of its own.
+ */
 export function compactionReasonOf(
   message: Parameters<typeof idleCompactionOf>[0] & { readonly id: string },
 ): CompactionReason | undefined {
+  if (message.id.startsWith("limit-compact:")) return undefined;
   const reason = idleCompactionOf(message);
   return reason !== undefined && message.id.startsWith("context-compact:")
     ? "contextLimit"

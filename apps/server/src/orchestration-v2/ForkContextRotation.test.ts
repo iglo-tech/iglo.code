@@ -509,7 +509,22 @@ describe("ForkContextRotationService recovery", () => {
         ),
       ]),
     ).toBe(true);
-    expect(compactionFailedPermanently([errorItem("Usage limit reached")])).toBe(false);
+    const { failure: _failure, ...item } = errorItem("compaction") as Extract<
+      OrchestrationV2TurnItem,
+      { type: "error" }
+    >;
+    const failedCompactionItem: OrchestrationV2TurnItem = {
+      ...item,
+      type: "compaction",
+      driver: ProviderDriverKind.make("claudeAgent"),
+    };
+    const limit: OrchestrationV2TurnItem = {
+      ...item,
+      type: "error",
+      failure: { class: "usage_limit", message: "Limit reached", code: null, retryable: null },
+    };
+    expect(compactionFailedPermanently([failedCompactionItem])).toBe(true);
+    expect(compactionFailedPermanently([failedCompactionItem, limit])).toBe(false);
     expect(compactionFailedPermanently([])).toBe(false);
   });
 
