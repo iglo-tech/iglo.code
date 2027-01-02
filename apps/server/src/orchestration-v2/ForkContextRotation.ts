@@ -46,6 +46,8 @@ const COMPACTION_UNSUPPORTED_TEXT = "does not support /compact";
  * wait for the next settled run instead.
  */
 export const compactionFailedPermanently = (items: ReadonlyArray<OrchestrationV2TurnItem>) =>
+  // Claude also fails the compaction item when its usage limit refuses the request.
+  !items.some((item) => item.type === "error" && item.failure.class === "usage_limit") &&
   items.some(
     (item) =>
       (item.type === "compaction" && item.status === "failed") ||

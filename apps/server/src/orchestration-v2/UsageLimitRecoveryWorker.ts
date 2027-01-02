@@ -2,6 +2,7 @@ import { historicalMessage } from "@t3tools/provider-core/server/handoffBudget";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { CommandId, type RunId } from "@t3tools/contracts/baseSchemas";
+import { resolveTextGenerationSelectionEnabled } from "@t3tools/contracts/settings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -102,7 +103,12 @@ const makeSweep = Effect.gen(function* () {
       if (!message || !isCompactionCommandMessage(message) || isLimitCompaction(message))
         return false;
       const { projectId } = yield* projections.getThread(threadId);
-      if (!resolveProjectSettings(preferences, projectId).settings.threadCompactionModelSelection)
+      const model = resolveProjectSettings(preferences, projectId).settings
+        .threadCompactionModelSelection;
+      if (
+        !model ||
+        !resolveTextGenerationSelectionEnabled(preferences, projectId, model.instanceId)
+      )
         return false;
       repeatedCompactions.add(runId);
       const messageId = limitCompactionMessageId(threadId, runId);
