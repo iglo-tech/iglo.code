@@ -1,4 +1,4 @@
-import { browserLocalStorage, browserSessionStorage } from "~/browserStorage";
+import { browserLocalStorage } from "~/browserStorage";
 import { Debouncer } from "@tanstack/react-pacer";
 import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
 import * as Schema from "effect/Schema";
@@ -6,7 +6,6 @@ import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
 
 export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
-const TAB_PROJECT_SCOPE_KEY = "t3code:sidebar-project-scope:v1";
 const LEGACY_PERSISTED_STATE_KEYS = [
   "t3code:renderer-state:v8",
   "t3code:renderer-state:v7",
@@ -181,40 +180,6 @@ function readPersistedState(): UiState | null {
   } catch {
     return null;
   }
-}
-
-function writeTabProjectScope(projectKeys: readonly string[]): void {
-  try {
-    browserSessionStorage().setItem(TAB_PROJECT_SCOPE_KEY, JSON.stringify(projectKeys));
-  } catch {}
-}
-
-let tabHasProjectScope = false;
-
-// Each tab keeps its own project filter across reloads. The shared copy seeds
-// new tabs and app launches, where sessionStorage starts empty.
-function readInitialState(): UiState {
-  const shared = readPersistedState() ?? initialState;
-  try {
-    const raw = browserSessionStorage().getItem(TAB_PROJECT_SCOPE_KEY);
-    if (raw !== null) {
-      tabHasProjectScope = true;
-      return { ...shared, sidebarProjectScopeKeys: sanitizeStringArray(JSON.parse(raw)) };
-    }
-  } catch {}
-  return shared;
-}
-
-/** The filter picked last on any device. Only a tab without one of its own takes it. */
-export function adoptSharedProjectScope(projectKeys: readonly string[]): void {
-  if (!tabHasProjectScope) useUiStateStore.getState().setSidebarProjectScopeKeys(projectKeys);
-}
-
-/** From here on, a filter picked on another device no longer changes this tab. */
-export function keepTabProjectScope(): void {
-  if (tabHasProjectScope) return;
-  tabHasProjectScope = true;
-  writeTabProjectScope(useUiStateStore.getState().sidebarProjectScopeKeys);
 }
 
 export function persistState(state: UiState): boolean {
@@ -400,7 +365,7 @@ const debouncedPersistState = new Debouncer(
 );
 
 export const useUiStateStore = create<UiStateStore>((set) => ({
-  ...readInitialState(),
+  ...(readPersistedState() ?? initialState),
   markThreadVisited: (threadId, visitedAt) =>
     set((state) => {
       const next = markThreadVisited(state, threadId, visitedAt);
@@ -427,8 +392,6 @@ useUiStateStore.subscribe((state, previous) => {
   }
   if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) {
     pendingPreferences.sidebarProjectScopeKeys = state.sidebarProjectScopeKeys;
-    tabHasProjectScope = true;
-    writeTabProjectScope(state.sidebarProjectScopeKeys);
   }
   if (state.defaultAdvertisedEndpointKey !== previous.defaultAdvertisedEndpointKey) {
     pendingPreferences.defaultAdvertisedEndpointKey = state.defaultAdvertisedEndpointKey;

@@ -19,6 +19,7 @@ import {
 } from "@t3tools/contracts/settings";
 import { ProviderInstanceConfig, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
+import { mergeClientRecord } from "@t3tools/shared/serverSettings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -117,6 +118,16 @@ const defaults = entries(
 const chosen = (values: Values): Values =>
   Object.fromEntries(
     Object.entries(values).filter(([key, value]) => !Equal.equals(value, defaults[key])),
+  );
+
+const RECORDS = ["client.expandedSections", "client.dismissedNotices"];
+const isRecord = (value: unknown): value is Values =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const changedEntries = (before: unknown, after: unknown): Values =>
+  Object.fromEntries(
+    Object.entries(isRecord(after) ? after : {}).filter(
+      ([id, value]) => !isRecord(before) || before[id] !== value,
+    ),
   );
 
 const merge = Effect.fn("FleetSettings.merge")(function* (
@@ -307,6 +318,16 @@ const make = Effect.gen(function* () {
       const exchange = Effect.gen(function* () {
         if (!pull && version === undefined) {
           yield* request({ operation: "import", values: chosen(previous) });
+        }
+        // Folds and notices change one entry at a time, next to those another host just saved.
+        const records = RECORDS.filter((key) => !pull && !importing && Object.hasOwn(changes, key));
+        if (records.length) {
+          const { values: latest = {} } = yield* request({ operation: "read" });
+          for (const key of records)
+            changes[key] = mergeClientRecord(
+              isRecord(latest[key]) ? latest[key] : undefined,
+              changedEntries(previous[key], all[key]),
+            );
         }
         let response =
           pull && pending

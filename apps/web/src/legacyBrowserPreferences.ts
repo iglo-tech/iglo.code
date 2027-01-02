@@ -142,6 +142,8 @@ export function readLegacyBrowserPreferences(): ClientSettingsPatch {
     const stored = read(key);
     if (stored === undefined) continue;
     const value = decode(setting, stored);
+    // This key could only turn resizing off; its other value never had an effect.
+    if (setting === "resizeImageAttachments" && stored === true) continue;
     if (Option.isSome(value)) found[setting] = value.value;
   }
   const choices = decodeWorktreeChoices(read(WORKTREE_CHOICES_KEY));
@@ -203,7 +205,8 @@ export function missingFromShared(
   for (const key of COLLECTIONS) {
     const mine = own[key];
     const theirs = shared[key];
-    if (!mine || !theirs) continue;
+    // An empty shared one was emptied on purpose, so older entries do not come back.
+    if (!mine || !theirs || Object.keys(theirs).length === 0) continue;
     if (Array.isArray(mine) && Array.isArray(theirs)) {
       const ids = new Set(theirs.map(idOf));
       const added = mine.filter((entry) => !ids.has(idOf(entry)));
@@ -222,6 +225,32 @@ const holds = (shared: unknown, own: unknown): boolean => {
     return Object.keys(own).every((key) => Equal.equals(shared[key], own[key]));
   return Equal.equals(shared, own);
 };
+
+const SHARED_COPY_KEY = "iglo-code:shared-preferences:v1";
+const SharedCopy = Schema.fromJsonString(ClientPreferences);
+const decodeSharedCopy = Schema.decodeUnknownOption(SharedCopy);
+const encodeSharedCopy = Schema.encodeOption(SharedCopy);
+
+/** What the server last shared, for the time before it answers. It is never imported. */
+export function readSharedPreferencesCopy(): ClientSettingsPatch | null {
+  try {
+    return Option.getOrNull(decodeSharedCopy(browserLocalStorage().getItem(SHARED_COPY_KEY)));
+  } catch {
+    return null;
+  }
+}
+
+export function writeSharedPreferencesCopy({
+  // Kept in the browser already, and large.
+  customThemes: _,
+  ...preferences
+}: ClientSettingsPatch): void {
+  const copy = Option.getOrNull(encodeSharedCopy(preferences));
+  try {
+    if (copy !== null && copy !== browserLocalStorage().getItem(SHARED_COPY_KEY))
+      browserLocalStorage().setItem(SHARED_COPY_KEY, copy);
+  } catch {}
+}
 
 const ImportRecord = Schema.Struct({
   imported: Schema.Boolean,

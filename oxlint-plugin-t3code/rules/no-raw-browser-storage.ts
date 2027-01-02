@@ -1,14 +1,9 @@
 import { defineRule, type ESTree } from "@oxlint/plugins";
 
 const GLOBAL_OBJECTS = new Set(["globalThis", "window", "self", "document", "frames", "top"]);
-const STORAGE_NAMES = new Set([
-  "localStorage",
-  "sessionStorage",
-  "indexedDB",
-  "caches",
-  "cookieStore",
-  "cookie",
-]);
+// Nothing else has properties of these names, so an alias of `window` does not hide them.
+const UNIQUE_NAMES = new Set(["localStorage", "sessionStorage", "indexedDB", "cookieStore"]);
+const STORAGE_NAMES = new Set([...UNIQUE_NAMES, "caches", "cookie"]);
 
 const MESSAGE =
   "Browser storage goes through ~/browserStorage, where every key states why it stays in one browser. " +
@@ -51,13 +46,17 @@ export default defineRule({
       MemberExpression(node) {
         const name =
           node.computed && node.property.type === "Identifier" ? undefined : textOf(node.property);
-        if (name && STORAGE_NAMES.has(name) && isGlobalObject(node.object)) report(node);
+        if (!name || !STORAGE_NAMES.has(name)) return;
+        if (UNIQUE_NAMES.has(name) || isGlobalObject(node.object)) report(node);
       },
-      VariableDeclarator(node) {
-        if (node.id.type !== "ObjectPattern" || !node.init || !isGlobalObject(node.init)) return;
-        for (const property of node.id.properties) {
-          if (property.type === "Property" && STORAGE_NAMES.has(textOf(property.key) ?? ""))
-            report(property);
+      ObjectPattern(node) {
+        const { parent } = node;
+        const ofGlobal =
+          parent.type === "VariableDeclarator" && parent.init && isGlobalObject(parent.init);
+        for (const property of node.properties) {
+          if (property.type !== "Property") continue;
+          const name = textOf(property.key) ?? "";
+          if (UNIQUE_NAMES.has(name) || (ofGlobal && STORAGE_NAMES.has(name))) report(property);
         }
       },
       // A bare global. A local variable of the same name resolves to its own scope.

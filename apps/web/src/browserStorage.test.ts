@@ -5,7 +5,10 @@ import { BROWSER_STORAGE } from "./browserStorage";
 
 // The linter does not read the page itself, which runs before any module loads.
 it("registers every storage key that index.html reads", () => {
-  const keys = html.match(/(?<=["'`])(?:t3code|iglo-code|t3)[:.][\w:.-]+/g) ?? [];
+  const keys = [
+    ...(html.match(/(?<=["'`])(?:t3code|iglo-code|t3)[:.][\w:.-]+/g) ?? []),
+    ...(html.match(/(?<=(?:get|set|remove)Item\(\s*["'`])[^"'`]+/g) ?? []),
+  ];
   expect(keys).toContain("t3code:theme");
   for (const key of keys) {
     expect(

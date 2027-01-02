@@ -7,22 +7,13 @@ import {
   useSharedPreferencesReady,
 } from "./hooks/useSettings";
 
-// The server adds the sent entries to its own and drops the oldest, which the last ones here outlive.
-const withEntry = <Value>(
-  record: Readonly<Record<string, Value>>,
-  id: string,
-  value: Value,
-): Readonly<Record<string, Value>> => {
-  const { [id]: _, ...others } = record;
-  return { ...others, [id]: value };
-};
-
 export const readSectionExpanded = (id: string, initial: boolean) =>
   getClientSettings().expandedSections[id] ?? initial;
 
-export function setSectionExpanded(id: string, expanded: boolean): void {
-  void saveSharedPreference("expandedSections", (current) =>
-    current[id] === expanded ? current : withEntry(current, id, expanded),
+// Only the changed entry is sent. The rest of a record held here can be older than the server's.
+export function setSectionExpanded(id: string, expanded: boolean): Promise<void> {
+  return saveSharedPreference("expandedSections", (current) =>
+    current[id] === expanded ? current : { [id]: expanded },
   );
 }
 
@@ -38,8 +29,9 @@ export const resolveProjectExpanded = (
   true;
 
 export function setProjectExpanded(projectKeys: readonly string[], expanded: boolean): void {
-  void saveSharedPreference("expandedSections", (current) =>
-    projectKeys.reduce((next, key) => withEntry(next, `project:${key}`, expanded), current),
+  void saveSharedPreference(
+    "expandedSections",
+    Object.fromEntries(projectKeys.map((key) => [`project:${key}`, expanded])),
   );
 }
 
@@ -68,6 +60,6 @@ export function useDismissedNotices(): DismissedNotices | null {
 /** Closes a notice on every device. The value says when it may return, if it ever does. */
 export function dismissNotice(id: string, value: DismissedNotices[string] = true): void {
   void saveSharedPreference("dismissedNotices", (current) =>
-    current[id] === value ? current : withEntry(current, id, value),
+    current[id] === value ? current : { [id]: value },
   );
 }

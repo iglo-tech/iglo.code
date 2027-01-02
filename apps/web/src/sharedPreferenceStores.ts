@@ -21,7 +21,7 @@ import {
   replaceStoredCustomThemes,
   subscribeToCustomThemes,
 } from "./themePalette";
-import { adoptSharedProjectScope, keepTabProjectScope, useUiStateStore } from "./uiStateStore";
+import { useUiStateStore } from "./uiStateStore";
 
 interface SharedStore<Key extends keyof ClientSettings> {
   readonly key: Key;
@@ -43,7 +43,7 @@ const STORES = [
   store({
     key: "sidebarProjectScopeKeys",
     read: () => useUiStateStore.getState().sidebarProjectScopeKeys,
-    write: adoptSharedProjectScope,
+    write: (projectKeys) => useUiStateStore.getState().setSidebarProjectScopeKeys([...projectKeys]),
     subscribe: useUiStateStore.subscribe,
   }),
   store({
@@ -97,14 +97,19 @@ const readStores = (): ClientSettingsPatch =>
 
 /** The app sidebar paints before any server answers, so it keeps its own copy of one section. */
 function linkSidebar() {
+  let known = readSidebarOpen();
   const unsubscribe = subscribeLocalStorageKey(SIDEBAR_KEY, () => {
     const open = readSidebarOpen();
-    if (open !== null) setSectionExpanded("sidebar", open);
+    if (open === null || open === known) return;
+    known = open;
+    setSectionExpanded("sidebar", open);
   });
   const stop = onSharedPreferences(({ expandedSections }) => {
     const open = expandedSections?.sidebar;
-    if (open !== undefined && open !== readSidebarOpen())
-      writeLocalStorageValue(SIDEBAR_KEY, open, true, Schema.Boolean);
+    if (open === undefined || open === readSidebarOpen()) return;
+    // Already known when the key reports it, so it is not saved back.
+    known = open;
+    writeLocalStorageValue(SIDEBAR_KEY, open, true, Schema.Boolean);
   });
   return () => {
     unsubscribe();
@@ -138,7 +143,6 @@ function link<Key extends keyof ClientSettings>({ key, read, write, subscribe }:
 export function startSharedPreferences(): () => void {
   const stops = [
     ...STORES.map((entry) => link(entry as SharedStore<keyof ClientSettings>)),
-    onSharedPreferences(keepTabProjectScope),
     linkSidebar(),
   ];
   const stopSync = startClientPreferencesSync(readStores);

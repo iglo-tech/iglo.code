@@ -34,7 +34,9 @@ import {
   browserPreferencesImported,
   keepReplacedPreferences,
   missingFromShared,
+  readSharedPreferencesCopy,
   storablePreferences,
+  writeSharedPreferencesCopy,
 } from "~/legacyBrowserPreferences";
 import {
   getThemeDefinition,
@@ -44,6 +46,7 @@ import {
   themeAllowsSidebarArtwork,
 } from "~/themePalette";
 import {
+  mergeClientPreferences,
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
 } from "@t3tools/shared/serverSettings";
@@ -167,8 +170,13 @@ async function hydrateClientSettings(): Promise<void> {
       if (hydrationGeneration !== clientSettingsHydrationGeneration) {
         return;
       }
-      if (persistedSettings) {
-        replaceClientSettingsSnapshot({ ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings });
+      const copy = readSharedPreferencesCopy();
+      if (persistedSettings || copy) {
+        replaceClientSettingsSnapshot({
+          ...DEFAULT_CLIENT_SETTINGS,
+          ...copy,
+          ...persistedSettings,
+        });
       }
       unsubscribeOtherTabClientSettings ??= subscribeBrowserClientSettingsWrites(
         refreshClientSettingsFromOtherTab,
@@ -198,9 +206,10 @@ async function hydrateClientSettings(): Promise<void> {
 
 // A refresh or update may finish after the user has already edited the same settings.
 function withQueuedClientSettingsPatches(settings: ClientSettings): ClientSettings {
-  const next = queuedClientSettingsPatches.length === 0 ? settings : { ...settings };
-  for (const { patch } of queuedClientSettingsPatches) Object.assign(next, patch);
-  return next;
+  return queuedClientSettingsPatches.reduce(
+    (next, { patch }) => mergeClientPreferences(next, patch),
+    settings,
+  );
 }
 
 function publishPersistedClientSettings(settings: ClientSettings): void {
@@ -268,8 +277,10 @@ function applyPreferences(preferences: ClientSettingsPatch, updateStores = true)
   confirmedPreferences = preferences;
   const next = { ...DEFAULT_CLIENT_SETTINGS, ...preferences };
   // Ahead of the theme choice, which can name a custom theme from here.
-  const unsaved = queuedClientSettingsPatches.map(({ patch }) => patch);
-  const current: ClientSettingsPatch = Object.assign({}, preferences, ...unsaved);
+  const current = queuedClientSettingsPatches.reduce(
+    (merged, { patch }) => mergeClientPreferences(merged, patch),
+    preferences,
+  );
   if (updateStores) for (const apply of sharedStoreListeners) apply(current);
   if (next.themePreference) {
     const saved = next.themePreference;
@@ -285,6 +296,7 @@ function applyPreferences(preferences: ClientSettingsPatch, updateStores = true)
   }
   const published = withQueuedClientSettingsPatches(next);
   if (!Equal.equals(clientSettingsSnapshot, published)) replaceClientSettingsSnapshot(published);
+  writeSharedPreferencesCopy(preferences);
   if (!serverPreferencesApplied) {
     serverPreferencesApplied = true;
     emitClientSettingsHydrationChange();
@@ -391,7 +403,7 @@ export function startClientPreferencesSync(readStores: () => ClientSettingsPatch
         if (appAtomRegistry.get(preferencesSource) !== source) return;
         if (!browserPreferencesImported())
           keepReplacedPreferences(readStores(), preferences, false);
-        applyPreferences({ ...preferences, ...sessionPreferences });
+        applyPreferences(mergeClientPreferences(preferences, sessionPreferences));
         setClientSettingsHydrationStatus("ready");
       }).catch((error) => {
         // The next try still has to find what the stores held before.
@@ -428,7 +440,7 @@ async function persistPreferences(settings: ClientSettings, patch: ClientSetting
       throw new Error("The primary server is unavailable.");
     }
     if (!source.writable) {
-      sessionPreferences = { ...sessionPreferences, ...patch };
+      sessionPreferences = mergeClientPreferences(sessionPreferences, patch);
       return;
     }
     const saved = await savePreferences(preferenceHost, { clientPreferences: patch });
@@ -436,11 +448,11 @@ async function persistPreferences(settings: ClientSettings, patch: ClientSetting
   } catch (error) {
     // Folding a section has to work while the shared settings cannot be saved.
     if (Object.keys(patch).every((key) => VIEW_STATE.has(key))) {
-      sessionPreferences = { ...sessionPreferences, ...patch };
+      sessionPreferences = mergeClientPreferences(sessionPreferences, patch);
       console.warn("View state was not shared", safeErrorLogAttributes(error));
       return;
     }
-    applyPreferences({ ...confirmedPreferences, ...sessionPreferences });
+    applyPreferences(mergeClientPreferences(confirmedPreferences, sessionPreferences));
     if (patch.themePreference && !confirmedPreferences.themePreference) {
       applySavedTheme({ theme: "system", appearance: "system", halves: {} });
     }
@@ -475,8 +487,8 @@ export function persistClientSettingsPatch(
     deferredClientSettingsPatchCount += 1;
   } else if (last?.saved === clientSettingsPersistenceQueue && last.persist === persist) {
     // Combine only adjacent patches whose save hasn't started. Show every input immediately.
-    last.patch = { ...last.patch, ...patch };
-    replaceClientSettingsSnapshot({ ...getClientSettingsSnapshot(), ...patch });
+    last.patch = mergeClientPreferences(last.patch, patch);
+    replaceClientSettingsSnapshot(mergeClientPreferences(getClientSettingsSnapshot(), patch));
     return last.saved;
   }
   const saved = enqueueClientSettingsPersistence(async () => {
@@ -489,7 +501,7 @@ export function persistClientSettingsPatch(
       } finally {
         deferredClientSettingsPatchCount -= 1;
       }
-      replaceClientSettingsSnapshot({ ...getClientSettingsSnapshot(), ...patch });
+      replaceClientSettingsSnapshot(mergeClientPreferences(getClientSettingsSnapshot(), patch));
     } else {
       // Later patches may have been combined into this one while it waited.
       savedPatch = queuedClientSettingsPatches.shift()?.patch ?? patch;
@@ -504,7 +516,7 @@ export function persistClientSettingsPatch(
   });
   if (!deferPatch) {
     queuedClientSettingsPatches.push({ patch, persist, saved: clientSettingsPersistenceQueue });
-    replaceClientSettingsSnapshot({ ...getClientSettingsSnapshot(), ...patch });
+    replaceClientSettingsSnapshot(mergeClientPreferences(getClientSettingsSnapshot(), patch));
   }
   return saved;
 }

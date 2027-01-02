@@ -36,6 +36,9 @@ export const BROWSER_STORAGE = {
   "t3code:client-settings:v1": {
     cacheOf: "`clientPreferences`, used only while no server can hold them.",
   },
+  "iglo-code:shared-preferences:v1": {
+    cacheOf: "`clientPreferences` as last seen, so a page opens the way the user left it.",
+  },
   "iglo-code:fork-client-defaults-version": { technical: "A migration marker of the key above." },
   "iglo-code:replaced-preferences:v1": {
     technical:
@@ -93,7 +96,6 @@ export const BROWSER_STORAGE = {
   "t3code:renderer-state:*": { cacheOf: "Older names of `t3code:ui-state:v1`." },
   "codething:renderer-state:*": { cacheOf: "Older names of `t3code:ui-state:v1`." },
   "t3code:diff-panel-state:v1": OPEN_VIEWS,
-  "t3code:sidebar-project-scope:v1": { cacheOf: "`sidebarProjectScopeKeys`, as this tab uses it." },
   "t3code:right-panel-state:v2": OPEN_VIEWS,
   "t3code:terminal-state:v1": OPEN_VIEWS,
   "t3code:closed-views:v2": { window: "Closed views this window can reopen." },
@@ -111,7 +113,7 @@ export const BROWSER_STORAGE = {
   "t3code:welcome-import-selection:*": DRAFT,
   "t3code:thread-triage-outbox": DRAFT,
   "t3code.side-chat-unconfirmed-fork.*": DRAFT,
-  "t3:guest-awaiting-rows": DRAFT,
+  "t3:guest-awaiting-rows": RELOAD,
 
   "t3code:browser-history:v1": {
     technical: "Addresses the preview visited, recorded on every page load. Nobody sets them.",

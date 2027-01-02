@@ -1,4 +1,9 @@
-import { hasBrowserDatabases, openBrowserDatabase } from "~/browserStorage";
+import {
+  browserLocalStorage,
+  hasBrowserDatabases,
+  openBrowserDatabase,
+  type BrowserStorage,
+} from "~/browserStorage";
 import {
   ConnectionCatalogDocument,
   type ConnectionCatalogDocument as ConnectionCatalogDocumentType,
@@ -699,6 +704,9 @@ export const makeCatalogStore = Effect.fn("web.connectionStorage.makeCatalogStor
 // The stored names predate the rename and stay, so a tab still on an older version and an
 // updated one read and revoke the same grants.
 const PULL_REQUEST_ROUTING_KEY_PREFIX = "t3code:github-routing:";
+type PullRequestRoutingKey = `${typeof PULL_REQUEST_ROUTING_KEY_PREFIX}${string}`;
+const isPullRequestRoutingKey = (key: string | null): key is PullRequestRoutingKey =>
+  key?.startsWith(PULL_REQUEST_ROUTING_KEY_PREFIX) ?? false;
 const PULL_REQUEST_ROUTING_CHANGED = "t3code:github-routing-changed";
 const isStoredPullRequestRoutingPermission = Schema.is(StoredPullRequestRoutingPermission);
 const encodeStoredPullRequestRoutingPermission = Schema.encodeSync(
@@ -707,11 +715,12 @@ const encodeStoredPullRequestRoutingPermission = Schema.encodeSync(
 
 /** Each grant has its own key so stale tabs and unrelated catalog saves cannot restore trust. */
 export function makeBrowserPullRequestRoutingPermissions(
-  browser: Pick<Window, "localStorage"> & EventTarget = window,
+  storage: () => BrowserStorage = browserLocalStorage,
+  events: EventTarget = window,
 ) {
-  const read = (key: string): StoredPullRequestRoutingPermission | null => {
+  const read = (key: PullRequestRoutingKey): StoredPullRequestRoutingPermission | null => {
     try {
-      const raw = browser.localStorage.getItem(key);
+      const raw = storage().getItem(key);
       const value: unknown = raw === null ? null : JSON.parse(raw);
       return isStoredPullRequestRoutingPermission(value) &&
         key === `${PULL_REQUEST_ROUTING_KEY_PREFIX}${value.environmentId}`
@@ -724,10 +733,10 @@ export function makeBrowserPullRequestRoutingPermissions(
   const readAll = (): ReadonlyArray<StoredPullRequestRoutingPermission> => {
     try {
       const values: StoredPullRequestRoutingPermission[] = [];
-      const storage = browser.localStorage;
-      for (let index = 0; index < storage.length; index++) {
-        const key = storage.key(index);
-        if (key?.startsWith(PULL_REQUEST_ROUTING_KEY_PREFIX)) {
+      const stored = storage();
+      for (let index = 0; index < stored.length; index++) {
+        const key = stored.key(index);
+        if (isPullRequestRoutingKey(key)) {
           const value = read(key);
           if (value !== null) values.push(value);
         }
@@ -740,10 +749,10 @@ export function makeBrowserPullRequestRoutingPermissions(
   const write = (environmentId: EnvironmentId, value: StoredPullRequestRoutingPermission | null) =>
     Effect.try({
       try: () => {
-        const key = `${PULL_REQUEST_ROUTING_KEY_PREFIX}${environmentId}`;
-        if (value === null) browser.localStorage.removeItem(key);
-        else browser.localStorage.setItem(key, encodeStoredPullRequestRoutingPermission(value));
-        browser.dispatchEvent(new Event(PULL_REQUEST_ROUTING_CHANGED));
+        const key = `${PULL_REQUEST_ROUTING_KEY_PREFIX}${environmentId}` as const;
+        if (value === null) storage().removeItem(key);
+        else storage().setItem(key, encodeStoredPullRequestRoutingPermission(value));
+        events.dispatchEvent(new Event(PULL_REQUEST_ROUTING_CHANGED));
       },
       catch: (cause) => catalogError("save pull request routing permissions in", cause),
     });
@@ -764,15 +773,15 @@ export function makeBrowserPullRequestRoutingPermissions(
             }
             Queue.offerUnsafe(queue, readAll());
           };
-          browser.addEventListener("storage", listener);
-          browser.addEventListener(PULL_REQUEST_ROUTING_CHANGED, listener);
+          events.addEventListener("storage", listener);
+          events.addEventListener(PULL_REQUEST_ROUTING_CHANGED, listener);
           Queue.offerUnsafe(queue, readAll());
           return listener;
         }),
         (listener) =>
           Effect.sync(() => {
-            browser.removeEventListener("storage", listener);
-            browser.removeEventListener(PULL_REQUEST_ROUTING_CHANGED, listener);
+            events.removeEventListener("storage", listener);
+            events.removeEventListener(PULL_REQUEST_ROUTING_CHANGED, listener);
           }),
       ).pipe(Effect.asVoid),
     ),

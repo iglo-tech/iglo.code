@@ -52,6 +52,7 @@ import {
   subscribeClientSettings,
 } from "./useSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+import { setSectionExpanded } from "../sharedViewState";
 
 beforeEach(() => {
   vi.mocked(clientPersistence.clearMigratedClientSettings)
@@ -188,6 +189,26 @@ describe("shared voice choice", () => {
     await persistClientSettingsPatch({ wordWrap: true });
     expect(getClientSettings().expandedSections).toEqual({ settled: true });
     expect(getClientSettings().wordWrap).toBe(false);
+  });
+
+  it("folding a section sends only that section and keeps what changed elsewhere", async () => {
+    using client = openClient({ expandedSections: { settled: true, "project:p": false } });
+    await drain();
+    const folded = setSectionExpanded("sidebar", false);
+    appAtomRegistry.set(client.server, {
+      ...DEFAULT_SERVER_SETTINGS,
+      clientPreferences: { expandedSections: { settled: true, "project:p": true } },
+    });
+    await folded;
+    await drain();
+    expect(client.send.mock.calls[0]?.[2]).toHaveProperty("input.patch", {
+      clientPreferences: { expandedSections: { sidebar: false } },
+    });
+    expect(getClientSettings().expandedSections).toEqual({
+      settled: true,
+      "project:p": true,
+      sidebar: false,
+    });
   });
 
   it("keeps a browser's own choice while an older server cannot store it", async () => {

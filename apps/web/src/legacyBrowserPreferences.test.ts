@@ -83,6 +83,15 @@ describe("older browser copies of a preference", () => {
   });
 });
 
+it("does not bring back entries of a shared collection that was emptied", () => {
+  expect(
+    missingFromShared(
+      { issueSavedViews: [{ id: "old" }], threadSearchHistory: ["old"] },
+      { issueSavedViews: [], threadSearchHistory: [] },
+    ),
+  ).toEqual({});
+});
+
 it("adds what only this browser has to a shared collection and keeps the shared entries", () => {
   expect(
     missingFromShared(

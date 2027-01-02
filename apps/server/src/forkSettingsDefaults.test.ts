@@ -624,6 +624,20 @@ it.effect("keeps a replaced value when the first exchange with the store is a wr
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect("keeps sections that two linked servers folded at the same time", () =>
+  Effect.gen(function* () {
+    const store = makeFleetStore();
+    const { service: first } = yield* startFleetServer(store, "first");
+    const { service: second } = yield* startFleetServer(store, "second");
+    yield* first.updateSettings({ clientPreferences: { expandedSections: { settled: true } } });
+    // Before the second server has heard of the first change.
+    yield* second.updateSettings({ clientPreferences: { expandedSections: { working: false } } });
+    yield* receives(first, (settings) =>
+      Equal.equals(settings.clientPreferences?.expandedSections, { settled: true, working: false }),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect("shares one voice choice between linked environments", () =>
   Effect.gen(function* () {
     const store = makeFleetStore();
