@@ -8,6 +8,8 @@ Checked on 2027-01-02. The code starts in `orchestration-v2/stuckWork.ts` (limit
 - An open command, MCP call, subagent, background task or request explains silence. An open file edit or search does not: those take seconds, and a provider can freeze after it opened one.
 - An item can be open while the model still writes its input. Adapters that know this set `inputStreaming` on `turn_item.updated`, and such an item explains nothing. ACP's `pending` is not that signal, since some agents never report a tool as running.
 - The limit should stop fewer than 1 in 500 healthy turns. Measure it again before lowering it, and check a provider that reports no text while it thinks.
+- Stored items also miss what `StepRetention.ts` deleted: a delegated thread loses its completed commands and tool calls after two idle days. Measure such threads from the provider's own transcript.
+- Whatever a provider does without events must show as an open item. Codex's own `sleep` lasts up to hours and says nothing until it ends, so the adapter reports it as a tool call.
 - The start limit runs from handing the prompt to the provider. Opening a session first can take longer and is healthy, so an adapter that opens it inside `startTurn` must report a `startupPhase` until it is open.
 - An adapter with a hang detector of its own must report `provider_stalled`, or its turn fails without the one retry.
 - Time the host slept does not count.

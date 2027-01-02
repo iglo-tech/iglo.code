@@ -1895,6 +1895,24 @@ export type CodexDynamicToolItem = Extract<
   { readonly type: "mcpToolCall" | "dynamicToolCall" }
 >;
 
+/** Codex's own sleep is a tool call that says nothing until it ends, so it must show as open. */
+const sleepAsToolCall = <N extends { readonly item: CodexSchema.V2ThreadItem }>(
+  notification: N,
+  status: "inProgress" | "completed",
+) =>
+  notification.item.type !== "sleep"
+    ? notification
+    : {
+        ...notification,
+        item: {
+          type: "dynamicToolCall" as const,
+          id: notification.item.id,
+          tool: "sleep",
+          arguments: { durationMs: notification.item.durationMs },
+          status,
+        },
+      };
+
 type CodexCollabAgentToolCallItem = Extract<
   CodexSchema.V2ThreadItem,
   { readonly type: "collabAgentToolCall" }
@@ -7265,8 +7283,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           }),
         );
 
-        yield* client.handleServerNotification("item/started", (payload) =>
+        yield* client.handleServerNotification("item/started", (notification) =>
           Effect.gen(function* () {
+            const payload = sleepAsToolCall(notification, "inProgress");
             const context = yield* awaitActiveTurn(payload.turnId);
             if (context === undefined) {
               return;
@@ -7313,7 +7332,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               item.type === "webSearch" ||
               item.type === "imageView" ||
               item.type === "imageGeneration" ||
-              item.type === "sleep" ||
               ((item.type === "agentMessage" || item.type === "plan") && item.text.length > 0) ||
               (item.type === "reasoning" &&
                 (item.summary?.some(Boolean) || item.content?.some(Boolean)))
@@ -7438,8 +7456,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           }).pipe(Effect.orDie, turnTerminalizationPermit.withPermits(1)),
         );
 
-        yield* client.handleServerNotification("item/completed", (payload) =>
+        yield* client.handleServerNotification("item/completed", (notification) =>
           Effect.gen(function* () {
+            const payload = sleepAsToolCall(notification, "completed");
             if (payload.item.type === "contextCompaction")
               yield* Ref.update(threadsAwaitingContextRestore, (current) =>
                 new Set(current).add(payload.threadId),

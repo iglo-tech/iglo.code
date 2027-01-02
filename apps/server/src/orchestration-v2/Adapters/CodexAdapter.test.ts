@@ -6656,6 +6656,36 @@ describe("CodexAdapter background commands, Stop containment & MCP apps", () => 
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
+  it.effect("shows Codex's own sleep as an open tool, which explains its silence", () =>
+    Effect.gen(function* () {
+      const { harness, thread, hasPendingBackgroundWork } = yield* openCodexHarness({
+        scenario: "codex-sleep",
+        client: {
+          onTurnStart: ({ threadId, turnId, controller }) =>
+            Effect.gen(function* () {
+              const item = { type: "sleep", id: "call_sleep", durationMs: 3_600_000 } as const;
+              yield* controller.emitItem({ phase: "started", threadId, turnId, item });
+              yield* controller.emitItem({ phase: "completed", threadId, turnId, item });
+              yield* controller.completeTurn({ threadId, turnId, status: "completed" });
+            }),
+        },
+      });
+      yield* thread.turn("Wait for the build.");
+      const sleeps = harness
+        .events()
+        .flatMap((event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "dynamic_tool"
+            ? [[event.turnItem.toolName, event.turnItem.status]]
+            : [],
+        );
+      assert.deepEqual(sleeps, [
+        ["sleep", "running"],
+        ["sleep", "completed"],
+      ]);
+      assert.isFalse(yield* hasPendingBackgroundWork);
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   const MCP_APP_RESOURCE = "ui://weather/dashboard";
   const MCP_APP_HTML = "<!doctype html><html><body><p>Weather</p><script>1</script></body></html>";
   const mcpResourceResult = {
