@@ -299,6 +299,53 @@ function chunkCycleGuardPlugin(): Plugin {
   };
 }
 
+// Every start parses this much JavaScript before it can draw, and one static import can add a whole
+// feature to it. Raise a budget (in kB) only for code the first screen needs; load the rest on demand.
+const STARTUP_JS_BUDGETS = [
+  { entry: /\/src\/main\.tsx$/, screen: "Starting the app", budget: 6_100 },
+  { entry: /\/routes\/_chat\.tsx\?tsr-split=component$/, screen: "Opening a chat", budget: 9_750 },
+];
+
+function startupSizeBudgetPlugin({ failBuild }: { failBuild: boolean }): Plugin {
+  return {
+    name: "t3code:startup-size-budget",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const loadedBy = (entry: RegExp) => {
+        const files = new Set<string>();
+        const add = (fileName: string) => {
+          const chunk = bundle[fileName];
+          if (files.has(fileName) || chunk?.type !== "chunk") return;
+          files.add(fileName);
+          for (const imported of chunk.imports) add(imported);
+        };
+        for (const [fileName, file] of Object.entries(bundle)) {
+          if (file.type === "chunk" && file.facadeModuleId && entry.test(file.facadeModuleId)) {
+            add(fileName);
+          }
+        }
+        return files;
+      };
+      const size = (files: Set<string>) =>
+        [...files].reduce((sum, fileName) => {
+          const file = bundle[fileName];
+          return file?.type === "chunk" ? sum + Buffer.byteLength(file.code) : sum;
+        }, 0);
+      for (const { entry, screen, budget } of STARTUP_JS_BUDGETS) {
+        const files = loadedBy(entry);
+        if (files.size === 0) this.error(`No chunk matches ${String(entry)}; update its budget.`);
+        const kilobytes = Math.round(size(files) / 1000);
+        this.info(`${screen} loads ${kilobytes} kB of JavaScript in ${files.size} files.`);
+        if (kilobytes <= budget) continue;
+        const message = `${screen} loads ${kilobytes} kB of JavaScript, over its ${budget} kB budget. Load what it does not need at once on demand.`;
+        // A failed watch build leaves no files to serve, and this client still works.
+        if (failBuild) this.error(message);
+        this.warn(message);
+      }
+    },
+  };
+}
+
 // Vite emits every `new URL("x.wasm", import.meta.url)` it sees before tree-shaking, so engines we
 // never call (Office "lean" and preflight WASM) still ship in every server archive. A hashed name can
 // only be loaded by output that spells it; unhashed ones (PDF.js decoders) are looked up by name.
@@ -451,6 +498,7 @@ export default defineConfig(({ command, mode }) => {
       devCompressionPlugin(),
       devReadinessPlugin(),
       chunkCycleGuardPlugin(),
+      startupSizeBudgetPlugin({ failBuild: !builtDev }),
       dropUnreferencedAssetsPlugin(),
       wholeCjkFontsOnlyPlugin(),
       builtDev

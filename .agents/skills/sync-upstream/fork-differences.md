@@ -1130,9 +1130,14 @@ current when an authorized change replaces a decision.
 - **The web client opens before the server answers.** Upstream waits for the session check and the
   server's descriptor. [remembered.ts](../../../apps/web/src/environments/primary/remembered.ts) keeps
   which server this origin last connected to, so the auth gate passes and the primary environment is
-  listed from its caches at once. Keep `/pair` and token URLs waiting, and keep a wrong memory going
-  through `discardRememberedPrimary`. See
+  listed from its caches at once. Keep the pairing and approval pages and token URLs waiting, and keep a
+  wrong memory going through `discardRememberedPrimary`. See
   [09_connection-runtime.md](../../../docs/internals/09_connection-runtime.md).
+- **Startup JavaScript has a budget.** The web build fails when starting the app or opening a chat
+  loads more than `STARTUP_JS_BUDGETS` in [vite.config.ts](../../../apps/web/vite.config.ts). After a
+  sync, look for what upstream newly imports there before raising it. Clerk, the settings index and
+  the desktop browser host load on demand here; upstream imports them statically.
+  Don't add `codeSplitting.groups`: it turned 18 startup files into 100.
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
   Keep cards, replies and card actions self-contained. Reject PR and issue references in visible card text before posting to Fleet, including for linked callers.
   Independent launches inherit the worker's bot ID, brief and memory path within the same project
