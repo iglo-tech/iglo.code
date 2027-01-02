@@ -30,7 +30,6 @@ import {
   type ConnectionAttemptError,
   type DirectDpopConnection,
 } from "../connection/model.ts";
-import { isNearbyAddress } from "../connection/routes.ts";
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
 import { environmentEndpointUrl } from "../environment/endpoint.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
@@ -174,8 +173,6 @@ const DPOP_AUTHORIZATION_TIMEOUT_MS = 30_000;
 const RELAY_PATIENCE_MS = 15_000;
 const CLOUD_SESSION_LOAD_GRACE_NANOS = 30_000_000_000n;
 const CHECKED_DESCRIPTOR_TTL_NANOS = 5_000_000_000n;
-// A loopback host answers well inside this, so a dead one frees its attempt sooner.
-const NEARBY_DESCRIPTOR_TIMEOUT_MS = 3_000;
 
 /** A token with the descriptor its mint read. A cached token has none. */
 type RelayAnswer = "approved" | ManagedRelay.ManagedRelayClientError;
@@ -228,12 +225,10 @@ function approvalPendingError(
 const fetchDescriptor = Effect.fn("clientRuntime.connection.remote.fetchDescriptor")(function* (
   httpBaseUrl: string,
   connectionMethod: ClientConnectionMethod,
-  timeoutMs?: number,
 ) {
-  return yield* fetchRemoteEnvironmentDescriptor({
-    httpBaseUrl,
-    ...(timeoutMs === undefined ? {} : { timeoutMs }),
-  }).pipe(Effect.mapError((error) => mapRemoteEnvironmentError(error, connectionMethod)));
+  return yield* fetchRemoteEnvironmentDescriptor({ httpBaseUrl }).pipe(
+    Effect.mapError((error) => mapRemoteEnvironmentError(error, connectionMethod)),
+  );
 });
 
 const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(function* (
@@ -300,13 +295,9 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
         checked.descriptor.environmentId === input.expectedEnvironmentId &&
         (yield* Clock.monotonicTimeNanos) - checked.at <= CHECKED_DESCRIPTOR_TTL_NANOS
           ? checked.descriptor
-          : yield* fetchDescriptor(
-              input.httpBaseUrl,
-              input.connectionMethod,
-              input.connectionMethod === "direct" && isNearbyAddress(input.httpBaseUrl)
-                ? NEARBY_DESCRIPTOR_TIMEOUT_MS
-                : undefined,
-            ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
+          : yield* fetchDescriptor(input.httpBaseUrl, input.connectionMethod).pipe(
+              Effect.provideService(HttpClient.HttpClient, httpClient),
+            );
       if (descriptor.environmentId !== input.expectedEnvironmentId) {
         return yield* environmentMismatchError({
           expected: input.expectedEnvironmentId,

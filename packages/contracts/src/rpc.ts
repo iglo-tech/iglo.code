@@ -1162,6 +1162,9 @@ export const ThreadHandoffProjectPage = Schema.Struct({
 });
 export type ThreadHandoffProjectPage = typeof ThreadHandoffProjectPage.Type;
 
+/** The `reason` of a machine whose probe got no answer; the move card lets the user ask again. */
+export const THREAD_HANDOFF_NOT_ANSWERING = "Not answering right now.";
+
 const ThreadHandoffOption = Schema.Struct({
   environmentId: EnvironmentId,
   label: Schema.String,

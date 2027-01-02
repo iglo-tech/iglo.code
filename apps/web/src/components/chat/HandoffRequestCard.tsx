@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   handoffLinkCandidates,
+  handoffOptionUnanswered,
   handoffRequestDisplay,
   type HandoffRequestItem,
   handoffRequestTarget,
@@ -203,6 +204,11 @@ function PendingHandoffRequest(props: {
         <Select
           value={target?.environmentId ?? null}
           disabled={disabled || (options.length === 0 && linkable.length === 0)}
+          onOpenChange={(open) => {
+            if (open && !targets.isPending && options.some(handoffOptionUnanswered)) {
+              targets.refresh();
+            }
+          }}
           onValueChange={(value) => {
             if (value) setPicked(value);
           }}

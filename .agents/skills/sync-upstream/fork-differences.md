@@ -825,7 +825,8 @@ current when an authorized change replaces a decision.
   `refs/iglo.code/worktree-owners/`) and can resume an interrupted creation at its
   recorded path. Keep that body when upstream restructures `createWorktree`; upstream
   #53503's per-branch creation lock wraps the whole call in the driver's
-  `createWorktree` forwarder instead. A worktree upstream prepares while the user types
+  `createWorktree` forwarder instead. A new worktree's folder name skips one that a removed
+  worktree's saved HEAD still claims, checked where the fork picks the name. A worktree upstream prepares while the user types
   (`createWorktreeAhead`) is taken only after the branch is claimed, and never on a resume.
 - **Stale untracked totals are dropped after the listing too.** Upstream #55967 skips
   untracked paths that vanished before the intent-to-add, so under Bun a Changes-totals
@@ -1357,7 +1358,8 @@ current when an authorized change replaces a decision.
   the fork does not ship: saved threads before the desktop's local server starts (#71179,
   `earlyDesktopStart.ts`, `environments/primary/auth.ts`), connecting while the hosted app loads (#71190,
   `startHostedConnection.ts`, `bootstrap.ts`, web `vite.config.ts`), and the phone's first thread
-  (#71163, `syncThreadFirst`, `makeFirstFiberScheduler`) and `recentSearchesDismissed`. They stay out.
+  (#71163, `syncThreadFirst`, `makeFirstFiberScheduler`, `letFibersGoFirst`) and `recentSearchesDismissed`. They stay out.
+  So does the lookup of the resource monitor beside a desktop `app.asar` (#71230).
 - **Whole-archive updates.** Upstream publishes patches so an update downloads only what changed
   (#71173). The fork's releases list none, so `cloud/releasePatch.ts` always falls back to the full
   archive, and `cli-patches.mjs` is pruned in `fork-scope.ts`.

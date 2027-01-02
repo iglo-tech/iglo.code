@@ -190,15 +190,6 @@ export function indirectUploadRoute(
   return connection.target._tag === "RelayConnectionTarget" ? "t3-connect" : "other";
 }
 
-/** A loopback host answers within a few seconds or is not there. */
-export function isNearbyAddress(httpBaseUrl: string): boolean {
-  try {
-    return isLocalLoopbackHost(hostnameOf(httpBaseUrl));
-  } catch {
-    return false;
-  }
-}
-
 const ROUTE_KIND_RANK: Record<ConnectionRouteKind, number> = {
   loopback: 0,
   tailnet: 1,

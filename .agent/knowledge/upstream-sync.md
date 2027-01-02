@@ -22,6 +22,7 @@ Lessons from past imports. The procedure is the
 - Upstream code that parses a worker's stderr expects Node's `Error: …` line. Bun prints `error: …`, or only `EACCES: …` for a system error.
 - An upstream test that starts the server with `process.execPath` runs it in Node, and the fork's CLI exits 1 there. Start it with `bun`.
 - When upstream code requires a service the fork removed, the type error can appear far away, where the server or CLI layers are composed. Look in the import for the new use of that service.
+- Upstream holds running progress (text, tool calls, token counts) in `ProgressBuffer` for up to 10 seconds and never writes it to `orchestration_events`. Fork code that reads projection tables with its own SQL must call `ProgressBuffer.flush` first, as `ThreadUsageService` does, and must not look for progress in the event table.
 
 ## Migrations
 

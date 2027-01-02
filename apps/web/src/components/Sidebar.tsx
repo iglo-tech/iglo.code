@@ -52,6 +52,7 @@ import {
   resolveOlderSettledScopes,
   canLeadThreadList,
   searchThreadList,
+  threadGroupSnoozeTargets,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
@@ -64,8 +65,8 @@ import {
 } from "@t3tools/client-runtime/state/thread-groups";
 import {
   filterSearchableThreads,
-  groupProjectIdsByEnvironment,
   leadFor,
+  makeThreadListSearchScope,
   nextShownOrder,
   threadSearchMatchKey,
   threadSearchSubject,
@@ -1502,7 +1503,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const stayOnRouteThread = (threadKey: string) =>
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const rowLayout = resolveSidebarRowLayout(storedRowLayout);
-  const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const [scheduledShelfExpanded, setScheduledShelfExpanded] = useSectionExpanded("scheduled", true);
   const [workflowsShelfExpanded, setWorkflowsShelfExpanded] = useSectionExpanded(
     "workflows",
@@ -1541,23 +1541,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       });
     },
   );
-  const searchEnvironmentLabels =
-    environmentLabelById.size > 1
-      ? Object.fromEntries(
-          connectedEnvironmentIds.flatMap((environmentId) => {
-            const label = environmentLabelById.get(environmentId);
-            return label === undefined ? [] : [[environmentId, label]];
-          }),
-        )
-      : undefined;
   const threadSearch = useThreadSearch(connectedEnvironmentIds, threadSearchQuery, {
+    ...makeThreadListSearchScope(
+      connectedEnvironmentIds,
+      environmentLabelById.size > 1 ? environmentLabelById : undefined,
+      scopedProjectGroups.length === 0
+        ? null
+        : scopedProjectGroups.flatMap((project) => project.memberProjectRefs),
+    ),
     includeUnlisted: true,
-    ...(scopedProjectGroups.length === 0
-      ? {}
-      : { projectIdsByEnvironment: groupProjectIdsByEnvironment(scopedProjectRefs) }),
-    ...(searchEnvironmentLabels === undefined
-      ? {}
-      : { environmentLabels: searchEnvironmentLabels }),
   });
   const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const draftTerminalLabels = useDraftTerminalLabels();
@@ -4827,7 +4819,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                     ))
                                 }
                                 timestampFormat={timestampFormat}
-                                onSnooze={(choice) => void snoozeThreads(outline.members, choice)}
+                                onSnooze={(choice) => {
+                                  const members = outline.members.flatMap(
+                                    ({ environmentId, id }) => {
+                                      const live = readThreadShell(
+                                        scopeThreadRef(environmentId, id),
+                                      );
+                                      return live?.group?.id === outline.group.id ? [live] : [];
+                                    },
+                                  );
+                                  const targets = threadGroupSnoozeTargets(
+                                    members,
+                                    new Date().toISOString(),
+                                  );
+                                  if (targets.length > 0) void snoozeThreads(targets, choice);
+                                }}
                                 onWake={() => {
                                   if (!checkThreadOperations(outline.members, true, messages))
                                     return;

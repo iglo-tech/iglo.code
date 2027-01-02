@@ -23,33 +23,35 @@ import * as Story from "../testkit/story/Story.ts";
 const { Auth } = Story;
 
 describe("Spec: Authorization, DPoP Renewal, and Relay Auth", () => {
-  it.effect("enforces address-class authorization timeouts (3s loopback vs 10s tailnet)", () => {
-    const loopback = Story.Host.define("env-auth-loopback", {
-      label: "Loopback Auth Box",
-      httpBaseUrl: "http://127.0.0.1:4010",
-    });
-    const tailnet = Story.Host.define("env-auth-tail", {
-      label: "Tailnet Auth Box",
-      httpBaseUrl: "https://tail-90.tail1234.ts.net",
-    });
+  it.effect(
+    "gives a silent loopback host the same 10s authorization timeout as a tailnet one",
+    () => {
+      const loopback = Story.Host.define("env-auth-loopback", {
+        label: "Loopback Auth Box",
+        httpBaseUrl: "http://127.0.0.1:4010",
+      });
+      const tailnet = Story.Host.define("env-auth-tail", {
+        label: "Tailnet Auth Box",
+        httpBaseUrl: "https://tail-90.tail1234.ts.net",
+      });
 
-    return Story.make({
-      name: "address-class-auth-timeouts",
-      hosts: [loopback, tailnet],
-    })(
-      Story.Host.setHttpSilent(loopback, true),
-      Story.Host.setHttpSilent(tailnet, true),
-      Auth.startAttempt(loopback, { as: "loopback", kind: "bearer", connectionMethod: "direct" }),
-      Auth.startAttempt(tailnet, { as: "tailnet", kind: "bearer", connectionMethod: "direct" }),
-      Story.advance("3100 millis"),
-      Auth.expectAttempt("loopback", {
-        failed: { tag: "ConnectionTransientError", reason: "timeout" },
-      }),
-      Auth.expectAttempt("tailnet", "pending"),
-      Story.advance("7500 millis"),
-      Auth.expectAttempt("tailnet", { failed: {} }),
-    );
-  });
+      return Story.make({
+        name: "loopback-auth-timeout",
+        hosts: [loopback, tailnet],
+      })(
+        Story.Host.setHttpSilent(loopback, true),
+        Story.Host.setHttpSilent(tailnet, true),
+        Auth.startAttempt(loopback, { as: "loopback", kind: "bearer", connectionMethod: "direct" }),
+        Auth.startAttempt(tailnet, { as: "tailnet", kind: "bearer", connectionMethod: "direct" }),
+        Story.advance("3100 millis"),
+        Auth.expectAttempt("loopback", "pending"),
+        Auth.expectAttempt("tailnet", "pending"),
+        Story.advance("7500 millis"),
+        Auth.expectAttempt("loopback", { failed: {} }),
+        Auth.expectAttempt("tailnet", { failed: {} }),
+      );
+    },
+  );
 
   it.effect(
     "enforces checked-descriptor cache rules and blocks warm identity impersonation without fetching ws-ticket",

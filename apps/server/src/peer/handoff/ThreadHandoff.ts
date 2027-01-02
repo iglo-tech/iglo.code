@@ -30,6 +30,7 @@ import {
 import { ThreadHandoffError } from "@t3tools/contracts/peerLink";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
+  THREAD_HANDOFF_NOT_ANSWERING,
   type ThreadHandoffOption,
   type ThreadHandoffProjectChoice,
   ThreadHandoffProjectPage,
@@ -1495,7 +1496,7 @@ const make = Effect.gen(function* () {
                   link.status === "expired"
                     ? "The link expired."
                     : link.status !== "reachable"
-                      ? "Not answering right now."
+                      ? THREAD_HANDOFF_NOT_ANSWERING
                       : "This link is read-only, so nothing can be moved over it.",
               };
             }

@@ -19,6 +19,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as ProgressBuffer from "../orchestration-v2/ProgressBuffer.ts";
+
 /** 1-based positions among measured turns: the early turns a long-lived topic is compared with. */
 const BASELINE_FIRST_TURN = 3;
 const BASELINE_LAST_TURN = 7;
@@ -285,7 +287,8 @@ const make = Effect.gen(function* () {
     `;
 
   const read = (target: { threadId: ThreadId } | { projectId: ProjectId }) =>
-    Effect.all([readThreads(target), readTurns(target)]).pipe(
+    ProgressBuffer.flush(sql, "threadId" in target ? target.threadId : undefined).pipe(
+      Effect.andThen(Effect.all([readThreads(target), readTurns(target)])),
       Effect.mapError((cause) => new ThreadUsageError({ cause })),
     );
 
