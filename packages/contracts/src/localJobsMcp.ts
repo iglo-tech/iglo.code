@@ -22,7 +22,7 @@ export const OrchestratorMcpJobRunInput = Schema.Struct({
   memoryGb: Schema.optional(
     Schema.Number.check(Schema.isBetween({ minimum: 0.25, maximum: 512 })).annotate({
       description:
-        "RAM in GB (0.25–512) to fit the command (e.g. 0.5–1 lint/unit, 2–4 build/pkg tests, 8–16 full verify). Default 4.",
+        "Rough RAM estimate in GB (0.25–512), not a limit (e.g. 0.5–1 lint/unit, 2–4 build/pkg tests, 8–16 full verify). Default 4.",
     }),
   ),
   cpuCores: Schema.optional(

@@ -26,7 +26,7 @@ const dependencies = [
 
 const JobRunTool = Tool.make("job_run", {
   description:
-    "Queue a heavy shell command (full tests, `scripts/verify`, build, typecheck) on this machine's job queue. Size `memoryGb` and `cpuCores` to the command so jobs pack onto this host's hardware; idle cores stay unthrottled. Returns at once and wakes this thread on end. Out of memory: retry with a higher `memoryGb`.",
+    "Queue a heavy shell command (full tests, `scripts/verify`, build, typecheck) on this machine's job queue. Estimate `memoryGb` and `cpuCores` roughly so jobs don't pile up; neither is a limit, and a job that needs more RAM slows down on swap. Returns at once and wakes this thread on end.",
   parameters: OrchestratorMcpJobRunInput,
   success: OrchestratorMcpJobRunResult,
   failure: OrchestratorMcpFailure,

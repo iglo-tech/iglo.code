@@ -13378,7 +13378,7 @@
   "16f4073f92295e4f": [["count", "plural", { "one": ["Intentó revisar los trabajos ", ["count"], " vez"], "other": ["Intentó revisar los trabajos ", ["count"], " veces"] }]],
   "82a9cf7d5c8c4020": ["Trabajos ", ["running"], "/", ["max"], " en ejecución"],
   "572f1c7f42775a59": "Cola de trabajos",
-  "2faa7bfec17d3c06": "Límites de memoria y cuotas de CPU aplicados por systemd",
+  "330145fb6375ad2b": "Cuotas de CPU aplicadas por systemd; la memoria es una estimación",
   "c06fbf6a7e95fc22": "Programado según estimaciones de memoria y CPU",
   "2e783e1ad029790f": ["Cola retenida: el uso de memoria ", ["used"], " supera el umbral de ", ["limit"], "."],
   "cf663617af36cec2": "No hay ningún trabajo en ejecución.",

@@ -11,6 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
+import { parseLinuxMeminfo } from "../hostHealth/HostMetricsParsers.ts";
 import * as ProcessRunner from "../processRunner.ts";
 
 export interface SandboxedCommand {
@@ -23,8 +24,8 @@ export interface SandboxedCommand {
 
 /**
  * Where a job's processes run. On Linux with a systemd user manager each job gets its own scope
- * whose cgroup enforces its memory limit and proportional CPU weight (allowing bursts onto idle
- * cores); elsewhere jobs run as plain process groups under advisory queue scheduling.
+ * whose cgroup measures its memory and gives it a proportional CPU weight (allowing bursts onto idle
+ * cores). No job has a memory limit: past their shared budget all jobs slow down on swap; elsewhere jobs run as plain process groups under advisory queue scheduling.
  */
 export class LocalJobSandbox extends Context.Service<
   LocalJobSandbox,
@@ -33,13 +34,20 @@ export class LocalJobSandbox extends Context.Service<
     readonly wrap: (input: {
       readonly jobId: string;
       readonly command: string;
-      readonly memoryBytes: number | null;
       readonly cpuPercent: number | null;
     }) => SandboxedCommand;
-    /** Applies or clears an aggregate host CPU cap on the job slice when explicitly configured. */
+    /**
+     * Applies or clears an aggregate host CPU cap on all jobs together, and the RAM past which they
+     * are pushed to swap so the server and agents stay responsive.
+     */
     readonly configureSlice: (input: {
       readonly cpuQuotaPercent: number | null;
+      readonly memoryHighBytes: number;
     }) => Effect.Effect<void>;
+    /** Memory and swap each running unit holds, without page cache; empty without cgroups. */
+    readonly measureMemory: (
+      units: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, number>>;
     /**
      * Whether the kernel killed a process in the job's scope for memory. Ask before `stop`, while
      * the scope still exists. `sigkill` says the job itself ended by SIGKILL (or a shell's 137).
@@ -64,18 +72,12 @@ function jobUnit(jobId: string): string {
   return `iglo-code-job-${jobId.replace(/[^a-zA-Z0-9_-]/g, "")}.scope`;
 }
 
-// Allow deliberate page-outs while limiting how much swap a runaway job can consume.
-function swapLimitBytes(memoryBytes: number): number {
-  return Math.min(Math.floor(memoryBytes / 2), 1024 ** 3);
-}
-
 /** Maps a requested CPU percent (100 = 1 core) to a cgroup v2 CPUWeight (10–10000). */
 function cpuPercentToWeight(cpuPercent: number | null): number | null {
   return cpuPercent === null ? null : Math.max(10, Math.min(10000, Math.round(cpuPercent)));
 }
 
 export function scopeProperties(input: {
-  readonly memoryBytes: number | null;
   readonly cpuPercent: number | null;
   readonly supportsOomPolicy: boolean;
   readonly supportsCpuWeight?: boolean | undefined;
@@ -85,15 +87,19 @@ export function scopeProperties(input: {
   const cpuWeight = input.supportsCpuWeight === false ? null : cpuPercentToWeight(input.cpuPercent);
   return [
     "--property=TimeoutStopSec=5s",
-    ...(input.memoryBytes === null
-      ? []
-      : [
-          `--property=MemoryMax=${input.memoryBytes}`,
-          `--property=MemorySwapMax=${swapLimitBytes(input.memoryBytes)}`,
-        ]),
     ...(cpuWeight === null ? [] : [`--property=CPUWeight=${cpuWeight}`]),
     ...(input.supportsOomPolicy ? ["--property=OOMPolicy=kill"] : []),
   ];
+}
+
+/** What a cgroup holds in RAM and swap, less the page cache and slab the kernel can just drop. */
+export function usedCgroupMemory(current: string, swap: string, stat: string): number {
+  const values = parseKeyValues(stat.replaceAll(" ", "="));
+  const reclaimable = ["inactive_file", "active_file", "slab_reclaimable"].reduce(
+    (sum, key) => sum + Number(values.get(key) ?? 0),
+    0,
+  );
+  return Math.max(0, Number(current.trim()) - reclaimable) + Number(swap.trim());
 }
 
 function parseKeyValues(text: string): Map<string, string> {
@@ -106,14 +112,20 @@ function parseKeyValues(text: string): Map<string, string> {
 }
 
 const PROBE_MEMORY_BYTES = 64 * 1024 * 1024;
-// Prints the memory limit of the cgroup the probe runs in, so the probe proves enforcement.
-const PROBE_SCRIPT = 'cat "/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/memory.max"';
+// Prints a memory setting of the cgroup the probe runs in, so the probe proves memory control.
+const PROBE_SCRIPT = 'cat "/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/memory.high"';
+// Above the agents' 300: when memory and swap are gone, a job goes before an agent or the server.
+const JOB_SCRIPT = '{ echo 500 >/proc/self/oom_score_adj; } 2>/dev/null; exec /bin/sh -c "$1"';
+// With less swap left, holding jobs back would only stall them. Letting go leaves a runaway to the
+// OOM killers, which wait for both RAM and swap to run out.
+const MIN_FREE_SWAP_RATIO = 0.1;
 const OUTCOME_POLL_ATTEMPTS = 20;
 
 const countOnly = LocalJobSandbox.of({
   enforcement: "count",
   wrap: ({ command }) => ({ command: SHELL, args: ["-c", command] }),
   configureSlice: Effect.fn("LocalJobSandbox.configureSlice")(() => Effect.void),
+  measureMemory: Effect.fn("LocalJobSandbox.measureMemory")(() => Effect.succeed(new Map())),
   oomKilled: Effect.fn("LocalJobSandbox.oomKilled")((_unit: string, _sigkill: boolean) =>
     Effect.succeed(false),
   ),
@@ -179,14 +191,14 @@ const make = Effect.gen(function* () {
           result.value.stdout.trim() === String(PROBE_MEMORY_BYTES),
       ),
     );
-  const memoryProperty = `--property=MemoryMax=${PROBE_MEMORY_BYTES}`;
+  const memoryProperty = `--property=MemoryHigh=${PROBE_MEMORY_BYTES}`;
   let supportsOomPolicy = false;
   let supportsCpuWeight = false;
   if (yield* probe([memoryProperty, "--property=OOMPolicy=kill", "--property=CPUWeight=100"])) {
     supportsOomPolicy = true;
     supportsCpuWeight = true;
   } else {
-    // Scopes take OOMPolicy from systemd 253; older managers or partial delegations still enforce RAM.
+    // Scopes take OOMPolicy from systemd 253; older managers or partial delegations still control RAM.
     supportsOomPolicy = yield* probe([memoryProperty, "--property=OOMPolicy=kill"]);
     if (!supportsOomPolicy && !(yield* probe([memoryProperty]))) {
       yield* Effect.logInfo(
@@ -196,29 +208,94 @@ const make = Effect.gen(function* () {
     }
     supportsCpuWeight = yield* probe([memoryProperty, "--property=CPUWeight=100"]);
   }
-  yield* Effect.logInfo("Local jobs run in memory-limited systemd scopes", {
+  yield* Effect.logInfo("Local jobs run in systemd scopes", {
     slice,
     oomPolicy: supportsOomPolicy,
     cpuWeight: supportsCpuWeight,
   });
 
-  let appliedSliceCpuQuota: number | null | undefined = undefined;
+  const swapAbsorbsJobs = fileSystem.readFileString("/proc/meminfo").pipe(
+    Effect.map((text) => {
+      const host = parseLinuxMeminfo(text);
+      if (host === null) return false;
+      return host.swapTotalBytes - host.swapUsedBytes > host.swapTotalBytes * MIN_FREE_SWAP_RATIO;
+    }),
+    Effect.orElseSucceed(() => false),
+  );
+
+  let appliedSlice: string | undefined;
   const configureSlice = Effect.fn("LocalJobSandbox.configureSlice")(function* (input: {
     readonly cpuQuotaPercent: number | null;
+    readonly memoryHighBytes: number;
   }) {
-    if (input.cpuQuotaPercent === appliedSliceCpuQuota) return;
-    const property =
-      input.cpuQuotaPercent === null ? "CPUQuota=" : `CPUQuota=${input.cpuQuotaPercent}%`;
-    const result = yield* run(systemctl, ["--user", "set-property", "--runtime", slice, property]);
+    const properties = [
+      input.cpuQuotaPercent === null ? "CPUQuota=" : `CPUQuota=${input.cpuQuotaPercent}%`,
+      `MemoryHigh=${(yield* swapAbsorbsJobs) ? input.memoryHighBytes : "infinity"}`,
+    ];
+    if (properties.join() === appliedSlice) return;
+    const result = yield* run(systemctl, [
+      "--user",
+      "set-property",
+      "--runtime",
+      slice,
+      ...properties,
+    ]);
     if (result._tag === "Some" && result.value.code === 0) {
-      appliedSliceCpuQuota = input.cpuQuotaPercent;
+      appliedSlice = properties.join();
       return;
     }
-    yield* Effect.logWarning("Failed to update local job slice CPUQuota; will retry", {
+    yield* Effect.logWarning("Failed to update the local job slice; will retry", {
       slice,
-      property,
+      properties,
       code: result._tag === "Some" ? result.value.code : null,
     });
+  });
+
+  let sliceCgroup: string | undefined;
+  const resolveSliceCgroup = Effect.suspend(() =>
+    sliceCgroup !== undefined
+      ? Effect.succeed(sliceCgroup)
+      : run(systemctl, ["--user", "show", slice, "--property=ControlGroup"]).pipe(
+          Effect.map((result) => {
+            const found =
+              result._tag === "Some"
+                ? parseKeyValues(result.value.stdout).get("ControlGroup")
+                : undefined;
+            if (found) sliceCgroup = found;
+            return sliceCgroup;
+          }),
+        ),
+  );
+
+  const measureMemory = Effect.fn("LocalJobSandbox.measureMemory")(function* (
+    units: ReadonlyArray<string>,
+  ) {
+    const usedBytes = new Map<string, number>();
+    const cgroup = units.length === 0 ? undefined : yield* resolveSliceCgroup;
+    if (cgroup !== undefined) {
+      yield* Effect.forEach(
+        units,
+        (unit) => {
+          const directory = `/sys/fs/cgroup${cgroup}/${unit}`;
+          return Effect.all([
+            fileSystem.readFileString(`${directory}/memory.current`),
+            // Absent on kernels without swap accounting.
+            fileSystem
+              .readFileString(`${directory}/memory.swap.current`)
+              .pipe(Effect.orElseSucceed(() => "0")),
+            fileSystem.readFileString(`${directory}/memory.stat`),
+          ]).pipe(
+            Effect.map(([current, swap, stat]) =>
+              usedBytes.set(unit, usedCgroupMemory(current, swap, stat)),
+            ),
+            // A scope that has not started or has just ended has no cgroup.
+            Effect.ignore,
+          );
+        },
+        { discard: true },
+      );
+    }
+    return usedBytes;
   });
 
   const show = (unit: string) =>
@@ -273,7 +350,7 @@ const make = Effect.gen(function* () {
 
   return LocalJobSandbox.of({
     enforcement: "cgroup",
-    wrap: ({ jobId, command, memoryBytes, cpuPercent }) => {
+    wrap: ({ jobId, command, cpuPercent }) => {
       const unit = jobUnit(jobId);
       return {
         command: systemdRun,
@@ -284,7 +361,6 @@ const make = Effect.gen(function* () {
           `--slice=${slice}`,
           `--unit=${unit}`,
           ...scopeProperties({
-            memoryBytes,
             cpuPercent,
             supportsOomPolicy,
             supportsCpuWeight,
@@ -292,6 +368,8 @@ const make = Effect.gen(function* () {
           "--",
           SHELL,
           "-c",
+          JOB_SCRIPT,
+          SHELL,
           command,
         ],
         env: { XDG_RUNTIME_DIR: runtimeDir },
@@ -299,6 +377,7 @@ const make = Effect.gen(function* () {
       };
     },
     configureSlice,
+    measureMemory,
     oomKilled,
     stop,
   });

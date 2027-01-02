@@ -1373,12 +1373,14 @@ current when an authorized change replaces a decision.
   `job_run` / `job` (`mcp/toolkits/jobs/`), one queue per server.
   Agents pass granular `memoryGb` and `cpuCores` (with legacy `profile` fallback).
   On Linux with a working `systemd-run --user` each job gets a transient scope under
-  `app-iglocode-jobs-<hash>.slice` with `MemoryMax`, proportional `CPUWeight` (so
+  `app-iglocode-jobs-<hash>.slice` with proportional `CPUWeight` (so
   jobs can burst onto idle cores instead of hard per-job `CPUQuota` throttling), and
   `OOMPolicy=kill` where supported; an explicit host `cpuBudgetPercent` applies an
-  aggregate runtime `CPUQuota` on the slice. Keep `MemorySwapMax` at half the job's
-  RAM limit, capped at 1 GiB. A zero limit breaks commands that deliberately page out
-  memory. Default queue limits scale to the machine (CPU-count concurrency, 75% RAM,
+  aggregate runtime `CPUQuota` on the slice. No job has a memory or swap limit:
+  `memoryGb` is an estimate that only decides when it starts, and a warm job counts by
+  its measured use. `MemoryHigh` on the slice (the memory budget) pushes all jobs to
+  swap together so the server and agents keep their RAM. It is lifted once swap is
+  nearly full, because throttled jobs would stall without ever reaching the OOM killers. Default queue limits scale to the machine (CPU-count concurrency, 75% RAM,
   100% CPUs) across all hosts (advisory when without cgroups), with bounded
   starvation-free backfilling and live host CPU/RAM headroom admission after a
   warmup window when budgets are automatic. Finished jobs wake their thread

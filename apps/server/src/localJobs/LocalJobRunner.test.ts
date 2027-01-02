@@ -3,11 +3,13 @@ import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import * as LocalJobRunner from "./LocalJobRunner.ts";
-import { layerJobs as layer, layerJobsAuto } from "./LocalJobRunner.testkit.ts";
+import { layerJobs as layer, layerJobsAuto, layerJobsWith } from "./LocalJobRunner.testkit.ts";
+import * as LocalJobSandbox from "./LocalJobSandbox.ts";
 
 const threadId = ThreadId.make("thread:jobs");
 
@@ -194,3 +196,28 @@ it.live(
       yield* runner.cancel(blocker.id, "user");
     }).pipe(Effect.scoped, Effect.provide(layerJobsAuto)),
 );
+
+it.live("lets a job finish far over its estimate and reports its peak", () => {
+  const GiB = 1024 ** 3;
+  const sandbox = Layer.effect(
+    LocalJobSandbox.LocalJobSandbox,
+    Effect.map(LocalJobSandbox.LocalJobSandbox, (count) => ({
+      ...count,
+      wrap: (input: Parameters<typeof count.wrap>[0]) => ({ ...count.wrap(input), unit: "job" }),
+      measureMemory: (units: ReadonlyArray<string>) =>
+        Effect.succeed(new Map(units.map((unit) => [unit, 9 * GiB]))),
+    })),
+  ).pipe(Layer.provide(LocalJobSandbox.layerCount));
+  return Effect.gen(function* () {
+    const runner = yield* LocalJobRunner.LocalJobRunner;
+    const job = yield* runner.submit({
+      command: "sleep 6",
+      cwd: "/",
+      memoryGb: 2,
+      timeoutMinutes: 1,
+      waitFor: "30 seconds",
+    });
+    expect(job).toMatchObject({ status: "succeeded", memoryPeakBytes: 9 * GiB });
+    expect(yield* runner.report(job.id)).toContain("Peak memory 9 GB, estimated 2 GB.");
+  }).pipe(Effect.provide(layerJobsWith(sandbox)));
+});

@@ -35,7 +35,7 @@ export const DEFAULT_LOCAL_JOB_MEMORY_MB = 4096;
 export const DEFAULT_LOCAL_JOB_CPU_PERCENT = 200;
 export const DEFAULT_LOCAL_JOB_MEMORY_BUDGET_RATIO = 0.75;
 
-/** `cgroup`: systemd user scopes enforce memory and CPU weights. `count`: advisory scheduling only. */
+/** `cgroup`: systemd user scopes measure memory and set CPU weights. `count`: advisory scheduling only. */
 export const LocalJobEnforcement = Schema.Literals(["cgroup", "count"]);
 export type LocalJobEnforcement = typeof LocalJobEnforcement.Type;
 
@@ -74,8 +74,10 @@ export const LocalJob = Schema.Struct({
   /** 1 is next; null unless queued. */
   queuePosition: Schema.NullOr(PositiveInt),
   promoted: Schema.Boolean,
-  /** Effective memory reservation (and hard cgroup limit on Linux); null from older count-only peers. */
+  /** Rough memory estimate the queue schedules by, never a limit; null from older count-only peers. */
   memoryLimitBytes: Schema.NullOr(NonNegativeInt),
+  /** Highest sampled memory and swap use without page cache; absent when unmeasured (macOS, older peers). */
+  memoryPeakBytes: Schema.optional(NonNegativeInt),
   /** Effective CPU share in percent (100 = 1 core); null from older count-only peers. */
   cpuLimitPercent: Schema.NullOr(NonNegativeInt),
   timeoutMinutes: PositiveInt,

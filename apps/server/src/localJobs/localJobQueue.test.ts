@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { type LocalJob, LocalJobId, LocalJobSettings } from "@t3tools/contracts/localJobs";
 import * as Schema from "effect/Schema";
 
-import { scopeProperties } from "./LocalJobSandbox.ts";
+import { scopeProperties, usedCgroupMemory } from "./LocalJobSandbox.ts";
 import {
   capJobResources,
   compareQueued,
@@ -13,7 +13,6 @@ import {
   jobReport,
   MAX_BACKFILL_SKIPS,
   MAX_HOST_SAMPLE_AGE_MS,
-  nextMemoryGbSuggestion,
   profileLimits,
   resolveRequestedResources,
   selectJobsToStart,
@@ -213,6 +212,50 @@ describe("admission", () => {
     ).toBe(false);
   });
 
+  it("counts a warm job by its measured use, and one over its reservation by what it took", () => {
+    const nowMs = 100_000;
+    const warm = (reserved: number, used?: number) => ({
+      memoryBytes: reserved * GiB,
+      cpuPercent: 100,
+      startedAtMs: nowMs - JOB_WARMUP_MS - 5_000,
+      ...(used === undefined ? {} : { usedMemoryBytes: used * GiB }),
+    });
+    const auto = {
+      paused: false,
+      guardTripped: false,
+      maxConcurrentJobs: 12,
+      memoryBudgetBytes: 24 * GiB,
+      memoryBudgetExplicit: false,
+      cpuBudgetPercent: 1200,
+      cpuBudgetExplicit: false,
+      memoryGuardPercent: 90,
+      nowMs,
+      host: {
+        totalMemoryBytes: 32 * GiB,
+        availableMemoryBytes: 26 * GiB,
+        cpuCores: 12,
+        cpuUtilizationPercent: 30,
+        sampledAtMs: nowMs - 1_000,
+      },
+    };
+    // 38 GiB reserved on a 32 GiB host, but the two running jobs hold 2 GiB.
+    expect(jobMayStart(job(14, 100), [warm(12, 1), warm(12, 1)], auto)).toBe(true);
+    expect(jobMayStart(job(14, 100), [warm(12), warm(12)], auto)).toBe(false);
+    expect(
+      jobMayStart(job(14, 100), [warm(12, 1), warm(12, 1)], {
+        ...auto,
+        host: { ...auto.host, availableMemoryBytes: 20 * GiB },
+      }),
+    ).toBe(false);
+    // A 4 GiB reservation that grew to 20 GiB leaves no room in the 24 GiB budget.
+    expect(
+      jobMayStart(job(6, 100), [warm(4, 20)], {
+        ...auto,
+        host: { ...auto.host, availableMemoryBytes: 8 * GiB },
+      }),
+    ).toBe(false);
+  });
+
   it("backfills smaller same-priority jobs without starving a large head or bypassing priority/promote", () => {
     const baseLimits = {
       paused: false,
@@ -262,43 +305,23 @@ describe("admission", () => {
   });
 });
 
+it("counts a job's RAM and swap but not its page cache", () => {
+  const stat = "anon 300\ninactive_file 400\nactive_file 200\nslab_reclaimable 50\n";
+  expect(usedCgroupMemory("1000\n", "70\n", stat)).toBe(420);
+});
+
 describe("systemd scope properties", () => {
-  it("uses proportional CPUWeight instead of hard CPUQuota, with bounded swap", () => {
+  it("weighs CPU and never limits memory", () => {
     expect(
-      scopeProperties({
-        memoryBytes: 6 * GiB,
-        cpuPercent: 200,
-        supportsOomPolicy: true,
-        supportsCpuWeight: true,
-      }),
+      scopeProperties({ cpuPercent: 200, supportsOomPolicy: true, supportsCpuWeight: true }),
     ).toEqual([
       "--property=TimeoutStopSec=5s",
-      `--property=MemoryMax=${6 * GiB}`,
-      `--property=MemorySwapMax=${GiB}`,
       "--property=CPUWeight=200",
       "--property=OOMPolicy=kill",
     ]);
-  });
-
-  it("keeps swap within half the effective RAM limit and omits CPUWeight when unsupported", () => {
     expect(
-      scopeProperties({
-        memoryBytes: GiB,
-        cpuPercent: 400,
-        supportsOomPolicy: false,
-        supportsCpuWeight: false,
-      }),
-    ).toEqual([
-      "--property=TimeoutStopSec=5s",
-      `--property=MemoryMax=${GiB}`,
-      `--property=MemorySwapMax=${GiB / 2}`,
-    ]);
-  });
-
-  it("leaves swap alone when there is no RAM limit", () => {
-    expect(
-      scopeProperties({ memoryBytes: null, cpuPercent: 100, supportsOomPolicy: false }),
-    ).toEqual(["--property=TimeoutStopSec=5s", "--property=CPUWeight=100"]);
+      scopeProperties({ cpuPercent: 400, supportsOomPolicy: false, supportsCpuWeight: false }),
+    ).toEqual(["--property=TimeoutStopSec=5s"]);
   });
 });
 
@@ -350,20 +373,10 @@ describe("job log and report", () => {
     expect(report).toContain("action `log`, jobId `job_test`");
   });
 
-  it("suggests a higher granular memoryGb after OOM, capped to the machine budget", () => {
+  it("says what a job really used next to its estimate", () => {
     const log = new JobLog(1024);
-    expect(nextMemoryGbSuggestion(4 * GiB, 24 * GiB)).toBe(8);
-    expect(nextMemoryGbSuggestion(16 * GiB, 24 * GiB)).toBe(24);
-    expect(nextMemoryGbSuggestion(24 * GiB, 24 * GiB)).toBeNull();
-    expect(jobReport(failed({ endReason: "oom", exitCode: null }), log, 24 * GiB)).toContain(
-      "Retry with `memoryGb: 8`",
-    );
     expect(
-      jobReport(
-        failed({ endReason: "oom", exitCode: null, memoryLimitBytes: 24 * GiB }),
-        log,
-        24 * GiB,
-      ),
-    ).toContain("run less at once");
+      jobReport(failed({ status: "succeeded", endReason: null, memoryPeakBytes: 5 * GiB }), log),
+    ).toContain("Peak memory 5 GB, estimated 4 GB.");
   });
 });

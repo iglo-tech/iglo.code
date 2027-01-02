@@ -50,6 +50,8 @@ export interface RunningEntry {
   readonly cpuPercent: number | null;
   /** Epoch ms when the job began running; undefined treats the job as still warming up. */
   readonly startedAtMs?: number | undefined;
+  /** Measured memory and swap use without page cache; undefined when the sandbox cannot measure it. */
+  readonly usedMemoryBytes?: number | undefined;
 }
 
 export interface LiveHostResources {
@@ -185,6 +187,17 @@ const hasFreshHostSample = (limits: AdmissionLimits): boolean => {
   );
 };
 
+/** Host memory that jobs leave free: what the memory guard protects, plus room for a spike. */
+const hostMemoryReserve = (
+  totalBytes: number,
+  memoryGuardPercent: number | null | undefined,
+): number =>
+  totalBytes * (1 - (memoryGuardPercent ?? 90) / 100) + Math.min(2 * GiB, totalBytes * 0.05);
+
+/** What a job holds or said it would need, whichever is larger. */
+const claimedMemory = (entry: Pick<RunningEntry, "memoryBytes" | "usedMemoryBytes">): number =>
+  Math.max(entry.memoryBytes ?? 0, entry.usedMemoryBytes ?? 0);
+
 /**
  * Whether `candidate` may start alongside `running`. Uses static reservations up to the budget;
  * when a budget is automatic (not explicitly locked by the user) and running jobs have warmed up,
@@ -201,7 +214,7 @@ export function jobMayStart(
 
   const memoryFits = (): boolean => {
     if (limits.memoryBudgetBytes === null) return true;
-    const reserved = running.reduce((sum, entry) => sum + (entry.memoryBytes ?? 0), 0);
+    const reserved = running.reduce((sum, entry) => sum + claimedMemory(entry), 0);
     const needed = candidate.memoryBytes ?? 0;
     if (reserved + needed <= limits.memoryBudgetBytes) return true;
     if (limits.memoryBudgetExplicit === true || !hasFreshHostSample(limits)) return false;
@@ -209,25 +222,28 @@ export function jobMayStart(
     if (host === undefined || host.availableMemoryBytes === null || host.totalMemoryBytes <= 0) {
       return false;
     }
-    if (
-      reserved + needed >
-      Math.floor(limits.memoryBudgetBytes * ELASTIC_MEMORY_OVERCOMMIT_FACTOR)
-    ) {
+    // Expected use, and the part of it that host telemetry does not show yet.
+    let expected = needed;
+    let pending = needed;
+    for (const entry of running) {
+      const claimed = claimedMemory(entry);
+      const used = entry.usedMemoryBytes;
+      if (isWarmingUp(entry, limits)) {
+        expected += claimed;
+        pending += claimed - (used ?? 0);
+      } else {
+        const spikeMargin = claimed * WARM_MEMORY_SPIKE_MARGIN;
+        expected += used === undefined ? claimed : used + spikeMargin;
+        pending += spikeMargin;
+      }
+    }
+    if (expected > Math.floor(limits.memoryBudgetBytes * ELASTIC_MEMORY_OVERCOMMIT_FACTOR)) {
       return false;
     }
-    let pendingWarmup = 0;
-    let warmSpikeMargin = 0;
-    for (const entry of running) {
-      const memory = entry.memoryBytes ?? 0;
-      if (isWarmingUp(entry, limits)) pendingWarmup += memory;
-      else warmSpikeMargin += memory * WARM_MEMORY_SPIKE_MARGIN;
-    }
-    const guardHeadroom =
-      limits.memoryGuardPercent === null || limits.memoryGuardPercent === undefined
-        ? host.totalMemoryBytes * 0.1
-        : host.totalMemoryBytes * (1 - limits.memoryGuardPercent / 100);
-    const safetyFloor = guardHeadroom + Math.min(2 * GiB, Math.floor(host.totalMemoryBytes * 0.05));
-    return host.availableMemoryBytes - pendingWarmup - warmSpikeMargin - needed >= safetyFloor;
+    return (
+      host.availableMemoryBytes - pending >=
+      hostMemoryReserve(host.totalMemoryBytes, limits.memoryGuardPercent)
+    );
   };
 
   const cpuFits = (): boolean => {
@@ -392,46 +408,28 @@ const clip = (text: string) =>
 
 const formatGb = (gb: number) => Number(gb.toFixed(1));
 
-export function nextMemoryGbSuggestion(
-  currentBytes: number,
-  memoryBudgetBytes: number | null,
-): number | null {
-  if (memoryBudgetBytes !== null && currentBytes >= memoryBudgetBytes) return null;
-  const currentGb = currentBytes / GiB;
-  const doubled = currentGb < 1 ? 1 : currentGb < 2 ? 2 : Math.ceil(currentGb * 2);
-  const capped =
-    memoryBudgetBytes === null
-      ? doubled
-      : Math.min(doubled, Math.floor((memoryBudgetBytes / GiB) * 10) / 10);
-  return capped > currentGb ? formatGb(capped) : null;
-}
+/** What the job really needed, so the next estimate is not a guess. */
+const memoryPeakNote = (job: LocalJob): string =>
+  job.memoryPeakBytes === undefined || job.memoryLimitBytes === null
+    ? ""
+    : ` Peak memory ${formatGb(job.memoryPeakBytes / GiB)} GB, estimated ${formatGb(job.memoryLimitBytes / GiB)} GB.`;
 
 /** One line on how a finished job ended. */
-export function jobOutcomeLine(job: LocalJob, memoryBudgetBytes: number | null = null): string {
+export function jobOutcomeLine(job: LocalJob): string {
   const name = `Job ${job.id} (\`${job.label ?? job.command}\`)`;
   const took = durationSeconds(job);
   const after = took === null ? "" : ` after ${formatDuration(took)}`;
   switch (job.status) {
     case "succeeded":
-      return `${name} passed${after}.`;
+      return `${name} passed${after}.${memoryPeakNote(job)}`;
     case "cancelled":
       return `${name} was cancelled${after}.`;
     default:
       break;
   }
   switch (job.endReason) {
-    case "oom": {
-      if (job.memoryLimitBytes === null) {
-        return `${name} was killed${after}: it ran out of memory. Retry with a higher \`memoryGb\`.`;
-      }
-      const currentGb = formatGb(job.memoryLimitBytes / GiB);
-      const nextGb = nextMemoryGbSuggestion(job.memoryLimitBytes, memoryBudgetBytes);
-      return `${name} was killed${after}: it ran out of its ${currentGb} GB memory limit. ${
-        nextGb === null
-          ? "It already had this machine's full memory budget; run less at once (fewer test workers, one package) and retry."
-          : `Retry with \`memoryGb: ${nextGb}\`.`
-      }`;
-    }
+    case "oom":
+      return `${name} was killed${after}: this machine ran out of memory and swap.${memoryPeakNote(job)} Run less at once (fewer test workers, one package) and retry.`;
     case "timeout":
       return `${name} timed out${after} (limit ${job.timeoutMinutes} min). Raise \`timeoutMinutes\` or run less at once.`;
     case "spawn":
@@ -441,17 +439,13 @@ export function jobOutcomeLine(job: LocalJob, memoryBudgetBytes: number | null =
     case "signal":
       return `${name} was killed by ${job.signal ?? "a signal"}${after}.`;
     default:
-      return `${name} failed with exit code ${job.exitCode ?? "unknown"}${after}.`;
+      return `${name} failed with exit code ${job.exitCode ?? "unknown"}${after}.${memoryPeakNote(job)}`;
   }
 }
 
 /** The text that wakes the thread: outcome, the error lines, and the output tail. */
-export function jobReport(
-  job: LocalJob,
-  log: JobLog,
-  memoryBudgetBytes: number | null = null,
-): string {
-  const outcome = jobOutcomeLine(job, memoryBudgetBytes);
+export function jobReport(job: LocalJob, log: JobLog): string {
+  const outcome = jobOutcomeLine(job);
   if (job.status === "succeeded" || job.status === "cancelled") {
     const tail = log.tail(5);
     return tail.length === 0 ? outcome : `${outcome}\nLast output:\n\`\`\`\n${clip(tail)}\n\`\`\``;
