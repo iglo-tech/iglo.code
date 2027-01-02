@@ -168,6 +168,9 @@ const RELEASED_MIGRATIONS = [
   [195, "ShellLaunchOwners"],
   [196, "DefaultBotInteractionMode"],
   [197, "LaunchNoticeSourceRun"],
+  [198, "SubagentThreadIndex"],
+  [199, "RunInstanceExecutionOrder"],
+  [200, "FewerTurnItemIndexes"],
 ] as const;
 
 const layer = it.layer(Layer.mergeAll(NodeSqliteClient.layer({ filename: ":memory:" })));

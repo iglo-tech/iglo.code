@@ -1010,6 +1010,8 @@ current when an authorized change replaces a decision.
   only change inside `idleCompactionWindow` is its driver check. Upstream PR #27926
   re-arms after restart too; prefer its mechanism when it lands and drop ours.
 - **Live quota recovery.** Keep recovery tied to the failed run, with its original reset as a fallback. The host tracks provider and hub updates, polls waiting instances even without a browser lease, and projects the deadline and any owned snooze to linked clients. Preserve explicit cancellations, the refusal backoff and manual snoozes.
+  Upstream's own early resume (#71079, in `UsageLimitRecoveryWorker`, `usageLimitRecovery.ts` and
+  `orchestrationV2ThreadError.ts`) stays out: it does the same job a second way.
 - **A refused usage-limit resume is called off.** When `message.dispatch` with
   `usageLimitContinuationOfRunId` is refused in
   [Orchestrator.ts](../../../apps/server/src/orchestration-v2/Orchestrator.ts), a
@@ -1135,7 +1137,9 @@ current when an authorized change replaces a decision.
   `memory` capability, since its tool list (`captainTools.ts`) has no memory tools. Bot threads cannot
   become a captain or move to one: the bot instructions need tools a captain lacks, and the move would
   replace the lineage bots are found by (`canBeCaptain` on the server, `captainMenuState` and
-  `captainsFor` in client-runtime).
+  `captainsFor` in client-runtime). Moving a thread to a captain on an unlinked machine (#71131) opens
+  `CaptainLinkDialog.tsx` on the fork's `ConnectMachinesDialog`, not upstream's `LinkEnvironmentDialog`,
+  and its text says the link works both ways. The `t3-captain-claim` header keeps its name for peers.
 - **Retired fork features.** Project consultation (`consult_project`, read-only threads, #98),
   agent roles and the user profile (#99), and the decision queue (#101) were removed. Nothing
   migrates their data: settings.json keys `forkRolesDirectory`, `forkUserProfilePath`,
@@ -1310,3 +1314,13 @@ current when an authorized change replaces a decision.
   (`LocalJobsPanel.tsx`). The orchestration instructions carry one bullet pointing
   heavy commands at `job_run`, which raised `agentContextBudget.json`.
   Keep all of it when upstream touches Fleet, host health, settings, or the MCP tool list.
+- **Phone, desktop and hosted launch code.** Upstream speeds up launches in shared files for clients
+  the fork does not ship: saved threads before the desktop's local server starts (#71179,
+  `earlyDesktopStart.ts`, `environments/primary/auth.ts`), connecting while the hosted app loads (#71190,
+  `startHostedConnection.ts`, `bootstrap.ts`, web `vite.config.ts`), and the phone's first thread
+  (#71163, `syncThreadFirst`, `makeFirstFiberScheduler`) and `recentSearchesDismissed`. They stay out.
+- **Whole-archive updates.** Upstream publishes patches so an update downloads only what changed
+  (#71173). The fork's releases list none, so `cloud/releasePatch.ts` always falls back to the full
+  archive, and `cli-patches.mjs` is pruned in `fork-scope.ts`.
+- **Retry after a failed checkout hook.** The fork resumes a worktree setup from the step that failed,
+  so upstream's retry by launch id (#70455, `checkoutIsTaken`, `failedCheckouts`) stays out.
