@@ -1,5 +1,17 @@
+import { withForkServerDefaults } from "@t3tools/contracts/forkSettingsDefaults";
+import {
+  CLIENT_SETTING_SCOPES,
+  hostSettingKeys,
+  MEMORY_SETTING_SCOPES,
+  PROVIDER_INSTANCE_SCOPES,
+  SERVER_SETTING_SCOPES,
+  sharedSettingKeys,
+} from "@t3tools/contracts/settingScopes";
 import {
   ClientPreferences,
+  DEFAULT_CLIENT_SETTINGS,
+  DEFAULT_SERVER_SETTINGS,
+  MemorySettings,
   ServerSettings,
   ServerSettingsError,
   type ServerSettingsPatch,
@@ -22,98 +34,22 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ServerConfig from "./config.ts";
 
-// An explicit allowlist at both boundaries keeps new credential and executable fields local.
-const shared = [
-  "fleetKeybindings",
-  "favorites",
-  "providerModelPreferences",
-  "worktreeCleanup",
-  "storageCleanup",
-  "fastWorktreeCheckout",
-  "responseStreamingMode",
-  "enableProviderUpdateChecks",
-  "continueThreadsAfterServerUpdate",
-  "keepAwakeWhileAgentsWork",
-  "speechModelId",
-  "speechAcceleration",
-  "speechModelUnloadTimeout",
-  "speechPostProcessingModelSelection",
-  "defaultAutoPull",
-  "defaultModelSelection",
-  "fallbackModelSelection",
-  "githubStarPromptDismissed",
-  "sidebarAutoSettleAfterDays",
-  "idleBackgroundWorkStopAfterMinutes",
-  "idleCompaction",
-  "contextRotationRatio",
-  "snoozeLimitedThreads",
-  "autoResumeLimitedThreads",
-  "usageLimitResetGraceMinutes",
-  "snoozePresets",
-  "hiddenThreadTags",
-  "hideTaggedThreads",
-  "threadGroupsEnabled",
-  "workflowsEnabled",
-  "workflowSkippedRunsKept",
-  "promptSuggestionsEnabled",
-  "backgroundCompactionEnabled",
-  "sidebarAutoSettleKeepPullRequests",
-  "sidebarAutoSettleOnMerge",
-  "backgroundActivity",
-  "automaticGitFetchInterval",
-  "providerHealthRefreshInterval",
-  "backgroundActivityProfile",
-  "defaultTheme",
-  "defaultThemeSetAt",
-  "defaultAppearance",
-  "defaultAppearanceSetAt",
-  "defaultSidebarRowLayout",
-  "defaultSidebarRowLayoutSetAt",
-  "defaultThreadEnvMode",
-  "newWorktreesStartFromOrigin",
-  "worktreeSubmodules",
-  "ghqCloneLayout",
-  "textGenerationModelSelection",
-  "threadTitleInstructions",
-  "branchNamingMode",
-  "branchNamePrefix",
-  "branchNameInstructions",
-  "removeAgentCreditsOnMerge",
-  "sourceControlWritingStyle",
-  "sourceControlWriterModelSelection",
-  "reviewGuidesEnabled",
-  "reviewGuideModelSelection",
-  "threadCompactionModelSelection",
-  "reviewGuideInstructions",
-  "pullRequestMergeMethod",
-  "offeredSourceControlProviders",
-  "usageHistoryRetentionDays",
-  "usagePriceOverrides",
-  "usageModelAliases",
-  "usageModelFilter",
-] as const satisfies readonly (keyof ServerSettings)[];
+// The scope tables are an explicit allowlist, so credential and executable fields stay local.
+const hostSettings = hostSettingKeys(SERVER_SETTING_SCOPES);
+const keys = [...sharedSettingKeys(SERVER_SETTING_SCOPES), ...hostSettings];
+const hostPreferences = new Set<string>(hostSettingKeys(CLIENT_SETTING_SCOPES));
+const preferences = [
+  ...sharedSettingKeys(CLIENT_SETTING_SCOPES),
+  ...hostSettingKeys(CLIENT_SETTING_SCOPES),
+];
 
-// These follow the authenticated host, never another host's defaults.
-const hostSettings = [
-  "environmentName",
-  "environmentIcon",
-  "worktreesDirectory",
-  "addProjectBaseDirectory",
-  "defaultRuntimeMode",
-  "trustTailnetDevices",
-  "requireConnectDeviceApproval",
-  "enablePreviewTunnel",
-  "enableAgentBrowserAccess",
-  "enableAgentDeviceAccess",
-  "enableDeviceSupport",
-  "guestSharingEnabled",
-  "autoUpdateProviders",
-  "disabledAgentMcpServers",
-  "disabledSkills",
-] as const satisfies readonly (keyof ServerSettings)[];
-
+const SharedMemory = MemorySettings.mapFields(
+  Struct.pick(sharedSettingKeys(MEMORY_SETTING_SCOPES)),
+);
+const encodeMemory = Schema.encodeSync(SharedMemory);
+const decodeMemory = Schema.decodeUnknownOption(SharedMemory);
 const Account = ProviderInstanceConfig.mapFields(
-  Struct.pick(["driver", "displayName", "accentColor", "enabled", "usageAccess"]),
+  Struct.pick(hostSettingKeys(PROVIDER_INSTANCE_SCOPES)),
 );
 const Accounts = Schema.Record(ProviderInstanceId, Account);
 const encodeAccounts = Schema.encodeSync(Accounts);
@@ -129,121 +65,10 @@ const Response = Schema.Struct({
   version: Schema.Int,
   values: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 });
-const keys = [...shared, ...hostSettings];
 const hostKeys = new Set<string>(hostSettings);
 const keyPath = (key: string) => (hostKeys.has(key) ? "host." : "shared.") + key;
-const preferences = [
-  "advancedTypography",
-  "resizeImageAttachments",
-  "themePreference",
-  "notificationMode",
-  "inAppNotificationsEnabled",
-  "diffColorScheme",
-  "chatWidth",
-  "htmlPreviewWidth",
-  "usageLimitsShowUsed",
-  "effortDisplay",
-  "loadBalancingEnabled",
-  "loadBalancingWeights",
-  "projectDefaultEnvironments",
-  "appearanceContrast",
-  "panelAnimationDurationMs",
-  "browserDefaultViewport",
-  "browserDefaultZoomFactor",
-  "browserDefaultAppearance",
-  "browserRecordingFrameRate",
-  "browserRecordingShowKeyPresses",
-  "browserRecordingShowMousePresses",
-  "browserLinkTarget",
-  "browserSearchEngine",
-  "browserCustomSearchUrl",
-  "browserAutoShowFloatingPreview",
-  "browserProfiles",
-  "browserDefaultProfileId",
-  "confirmQuit",
-  "confirmThreadArchive",
-  "confirmTerminalClose",
-  "confirmThreadDelete",
-  "confirmThreadUnpin",
-  "diffFilesCollapsed",
-  "diffIgnoreWhitespace",
-  "diffLayout",
-  "environmentIdentificationMode",
-  "glassOpacity",
-  "fontSizeInterface",
-  "fontSizePrompt",
-  "fontSizeCode",
-  "fontSizeTerminal",
-  "fontFamilyCode",
-  "fontFamilyComposer",
-  "fontFamilySans",
-  "fontFamilyTerminal",
-  "fontSmoothing",
-  "historySwipeNavigation",
-  "onboardingCompletedAt",
-  "githubStarPromptDismissed",
-  "labsWarningAccepted",
-  "persistComposerContextStrip",
-  "sharedPanelWidth",
-  "favorites",
-  "providerModelPreferences",
-  "pullRequestMergeMethodOverrides",
-  "pullRequestLinksOpenInApp",
-  "composerRichTextEnabled",
-  "sendShortcut",
-  "followUpBehavior",
-  "sideThreadOpenTarget",
-  "proactivePanelsEnabled",
-  "showSkillsInSlashMenu",
-  "boringSidebarEnabled",
-  "boringSidebarMultilineRows",
-  "threadPopoutWindowsEnabled",
-  "toolCallVisibility",
-  "openThreadsAtLastUserMessage",
-  "screenReaderAnnouncements",
-  "screenReaderWindowTitle",
-  "threadDetailsUsageEnabled",
-  "threadDetailsItems",
-  "threadDetailsOrder",
-  "sidebarRowLayout",
-  "sidebarRowLayoutSetAt",
-  "sidebarWorkingShelfEnabled",
-  "sidebarProjectGroupingMode",
-  "sidebarProjectGroupingOverrides",
-  "sidebarProjectSortOrder",
-  "sidebarProjectAutoSettleAfterDays",
-  "sidebarProjectSettlements",
-  "sidebarThreadSortOrder",
-  "timestampFormat",
-  "voiceMicrophone",
-  "voiceMicrophones",
-  "voiceAudioChoice",
-  "voiceRawAudio",
-  "voiceCleanupGrant",
-  "voiceShortcutMode",
-  "readAloud",
-  "speechLanguage",
-  "speechTranslateToEnglish",
-  "speechCustomWords",
-  "speechSilenceFiltering",
-  "speechStreaming",
-  "speechRemoveFillerWords",
-  "speechPostProcessingPrompt",
-  "speechCorrectionWord",
-  "language",
-  "snapShotEnabled",
-  "snapShotIncludeAccessibility",
-  "snapShotShortcut",
-  "snapShotPlaySound",
-  "snapShotSound",
-  "snapShotFlash",
-  "snapShotAnimations",
-  "wordWrap",
-  "broadcastMode",
-  "mathRenderingEnabled",
-] as const satisfies readonly (keyof typeof ClientPreferences.fields)[];
 const preferencePath = (key: (typeof preferences)[number]) =>
-  key === "voiceMicrophone" || key === "voiceMicrophones" ? "host." + key : "client." + key;
+  (hostPreferences.has(key) ? "host." : "client.") + key;
 
 const encode = Schema.encodeSync(ServerSettings.mapFields(Struct.pick(keys)));
 // A disconnected host must still be able to revoke access. A stale snapshot cannot reopen it.
@@ -258,10 +83,14 @@ const restrictions = new Map<string, boolean>([
 ]);
 
 type Values = Record<string, unknown>;
+const Replaced = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
+const decodeReplaced = Schema.decodeUnknownEffect(Replaced);
+const encodeReplaced = Schema.encodeEffect(Replaced);
 function entries(settings: ServerSettings, locked: ReadonlySet<string>) {
   const values: Values = {};
   if (!locked.has("providerInstances"))
     values["host.accounts"] = encodeAccounts(settings.providerInstances);
+  if (!locked.has("memory")) values["shared.memory"] = encodeMemory(settings.memory);
   const encoded = encode(settings);
   for (const key of keys) {
     if (locked.has(key) || (key === "fleetKeybindings" && !settings.fleetKeybindings)) continue;
@@ -276,6 +105,19 @@ function entries(settings: ServerSettings, locked: ReadonlySet<string>) {
   }
   return values;
 }
+
+const defaults = entries(
+  {
+    ...withForkServerDefaults(DEFAULT_SERVER_SETTINGS),
+    clientPreferences: DEFAULT_CLIENT_SETTINGS,
+  },
+  new Set(),
+);
+// A host that never chose a value has nothing to import, so it cannot claim a key with a default.
+const chosen = (values: Values): Values =>
+  Object.fromEntries(
+    Object.entries(values).filter(([key, value]) => !Equal.equals(value, defaults[key])),
+  );
 
 const merge = Effect.fn("FleetSettings.merge")(function* (
   settings: ServerSettings,
@@ -298,10 +140,16 @@ const merge = Effect.fn("FleetSettings.merge")(function* (
     if (!locked.has(key)) {
       const strict = restrictions.get(keyPath(key));
       if (strict !== undefined && settings[key] === strict) continue;
-      if (key === "usageModelFilter" && values[keyPath(key)] === null)
-        delete result.usageModelFilter;
+      // `entries` sends null for an optional setting that is not set.
+      if (values[keyPath(key)] === null && ServerSettings.fields[key].ast.context?.isOptional)
+        Reflect.deleteProperty(result, key);
       else read(result, key, keyPath(key), ServerSettings.fields[key]);
     }
+  }
+  if (!locked.has("memory") && Object.hasOwn(values, "shared.memory")) {
+    const memory = decodeMemory(values["shared.memory"]);
+    if (Option.isSome(memory)) result.memory = { ...settings.memory, ...memory.value };
+    else skipped.push("shared.memory");
   }
   const accounts = values["host.accounts"];
   if (!locked.has("providerInstances") && typeof accounts === "object" && accounts !== null) {
@@ -375,7 +223,43 @@ const make = Effect.gen(function* () {
   if (!connection) return undefined;
   const { config, failure } = connection;
   const client = yield* HttpClient.HttpClient;
+  const fs = yield* FileSystem.FileSystem;
+  const { settingsPath } = yield* ServerConfig.ServerConfig;
+  const path = yield* Path.Path;
+  const replacedPath = path.join(path.dirname(settingsPath), "fleet-replaced-settings.json");
   let version: number | undefined;
+  let compared = false;
+  // The first host to import a key wins. Another host's own value for it is kept in a file, once.
+  const keepReplaced = Effect.fn("FleetSettings.keepReplaced")(function* (
+    own: Values,
+    fleet: Values,
+  ) {
+    const replaced = Object.entries(own).filter(
+      ([key, value]) =>
+        !key.startsWith("host.") && Object.hasOwn(fleet, key) && !Equal.equals(fleet[key], value),
+    );
+    if (!replaced.length) return;
+    const kept = (yield* fs.exists(replacedPath))
+      ? yield* fs.readFileString(replacedPath).pipe(
+          Effect.flatMap(decodeReplaced),
+          Effect.orElseSucceed((): Values => ({})),
+        )
+      : {};
+    const added = replaced.filter(([key]) => !Object.hasOwn(kept, key));
+    if (!added.length) return;
+    yield* fs.writeFileString(
+      replacedPath,
+      yield* encodeReplaced({ ...Object.fromEntries(added), ...kept }),
+      { mode: 0o600 },
+    );
+    yield* Effect.logWarning(
+      "Fleet settings replaced values of this host; they are kept in a file",
+      {
+        keys: added.map(([key]) => key),
+        path: replacedPath,
+      },
+    );
+  });
   const request = Effect.fn("FleetSettings.request")(function* (body: {
     readonly operation: "read" | "write" | "import";
     readonly version?: number;
@@ -422,14 +306,14 @@ const make = Effect.gen(function* () {
         );
       const exchange = Effect.gen(function* () {
         if (!pull && version === undefined) {
-          yield* request({ operation: "import", values: previous });
+          yield* request({ operation: "import", values: chosen(previous) });
         }
         let response =
           pull && pending
             ? pending
             : yield* request(
                 pull
-                  ? { operation: "import", values: all }
+                  ? { operation: "import", values: chosen(all) }
                   : { operation: importing ? "import" : "write", values: changes },
               );
         if (response.values) {
@@ -454,6 +338,15 @@ const make = Effect.gen(function* () {
         return after;
       }
       if (!response.values) return yield* failure();
+      if (!compared) {
+        const own = Object.entries(chosen(pull ? all : previous)).filter(
+          ([key]) => pull || !Object.hasOwn(changes, key),
+        );
+        yield* keepReplaced(Object.fromEntries(own), response.values).pipe(
+          Effect.mapError(failure),
+        );
+        compared = true;
+      }
       const result = yield* merge(after, response.values, locked);
       version = response.version;
       return result;

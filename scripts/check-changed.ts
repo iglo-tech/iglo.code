@@ -321,6 +321,9 @@ const TEST = /\.(?:test|spec|story)\.[cm]?[jt]sx?$/;
 const NODE_TEST = /^\.github\/scripts\//;
 // Repo-local skill helpers run on Bun before dependencies exist, so they test with bun:test.
 const BUN_TEST = /^\.agents\//;
+// The setting scope checks: every field has a scope, and every shared one reaches other machines.
+const SETTINGS =
+  /^(?:packages\/contracts\/src\/(?:settings|settingScopes|providerInstance)|apps\/server\/src\/FleetSettings)\.ts$/;
 const SYNC_UPSTREAM = /^\.agents\/skills\/sync-upstream\/scripts\//;
 export const splitTests = (tests: Iterable<string>, platform: NodeJS.Platform) => {
   const paths =
@@ -570,6 +573,10 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   }
   // It reads files other than the ones beside it, so no changed file selects it.
   if (affected.includes("t3")) tests.add("apps/server/src/provider/AgentContextBudget.test.ts");
+  if (files.some((file) => SETTINGS.test(file))) {
+    tests.add("packages/contracts/src/settingScopes.test.ts");
+    tests.add("apps/server/src/forkSettingsDefaults.test.ts");
+  }
   // One test file covers every sync-upstream helper.
   if (code.some((file) => SYNC_UPSTREAM.test(file))) {
     tests.add(".agents/skills/sync-upstream/scripts/sync-upstream.test.ts");

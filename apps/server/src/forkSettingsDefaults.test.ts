@@ -1,6 +1,17 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { DEFAULT_SERVER_SETTINGS, type VoiceAudioChoice } from "@t3tools/contracts/settings";
+import {
+  CLIENT_SETTING_SCOPES,
+  SERVER_SETTING_SCOPES,
+  sharedSettingKeys,
+} from "@t3tools/contracts/settingScopes";
+import {
+  ClientSettingsSchema,
+  DEFAULT_CLIENT_SETTINGS,
+  DEFAULT_SERVER_SETTINGS,
+  ServerSettings,
+  type VoiceAudioChoice,
+} from "@t3tools/contracts/settings";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   FORK_SERVER_DEFAULTS_STEPS,
@@ -10,6 +21,7 @@ import {
 import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { assert, it } from "@effect/vitest";
+import * as Arbitrary from "effect/Arbitrary";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -18,7 +30,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
 import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -352,60 +366,272 @@ it.effect("uses the fleet snapshot, protects credentials and rejects unconfirmed
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
-it.effect("shares one voice choice between linked environments", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const stored: Record<string, unknown> = {};
-    let version = 0;
-    const fleet = HttpClient.make((request) =>
+/** The central store: a write replaces, an import only fills missing keys, `host.` keys are private. */
+const makeFleetStore = () => {
+  let offline = false;
+  const stored: Record<string, Record<string, unknown>> = { "*": {} };
+  const scopeOf = (host: string, key: string) =>
+    (stored[key.startsWith("host.") ? host : "*"] ??= {});
+  let version = 0;
+  const clientFor = (host: string) =>
+    HttpClient.make((request) =>
       Effect.sync(() => {
         const body =
           request.body._tag === "Uint8Array"
             ? JSON.parse(new TextDecoder().decode(request.body.body))
             : {};
-        for (const [key, value] of Object.entries(body.values ?? {})) {
-          if (body.operation === "import" && Object.hasOwn(stored, key)) continue;
-          stored[key] = value;
+        const values = Object.entries(body.values ?? {});
+        const invalid = values.some(([key]) => !/^(shared|host|client)\.[a-zA-Z0-9]+$/.test(key));
+        if (offline || invalid) {
+          const status = offline ? 503 : 400;
+          return HttpClientResponse.fromWeb(request, new Response(null, { status }));
+        }
+        for (const [key, value] of values) {
+          const scope = scopeOf(host, key);
+          if (body.operation === "import" && Object.hasOwn(scope, key)) continue;
+          scope[key] = value;
           version += 1;
         }
-        return HttpClientResponse.fromWeb(request, Response.json({ version, values: stored }));
+        return HttpClientResponse.fromWeb(
+          request,
+          Response.json({ version, values: { ...stored["*"], ...stored[host] } }),
+        );
       }),
     );
-    const startEnvironment = Effect.gen(function* () {
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-fleet-" });
-      yield* fs.writeFileString(
-        path.join(baseDir, "fleet.json"),
-        JSON.stringify({ url: "https://config.example.ts.net", token: "a".repeat(32) }),
-      );
-      const context = yield* Layer.build(makeServerSettingsLayer(baseDir, { fleet }));
-      const service = Context.get(context, ServerSettingsModule.ServerSettingsService);
-      yield* service.start;
-      return service;
-    });
-    // Each server also reports its own file writes, so wait for the choice itself.
-    const receives = (
-      service: ServerSettingsModule.ServerSettingsService["Service"],
-      choice: VoiceAudioChoice,
-    ) =>
-      Effect.gen(function* () {
-        const received = yield* service.streamChanges.pipe(
-          Stream.filter((settings) =>
-            Equal.equals(settings.clientPreferences?.voiceAudioChoice, choice),
-          ),
-          Stream.runHead,
-          Effect.forkChild({ startImmediately: true }),
-        );
-        yield* TestClock.adjust("5 seconds");
-        assert.isTrue(Option.isSome(yield* Fiber.join(received)));
-      });
+  return {
+    clientFor,
+    shared: () => structuredClone(stored["*"]!),
+    setOffline: (value: boolean) => {
+      offline = value;
+    },
+  };
+};
 
-    const first = yield* startEnvironment;
-    const second = yield* startEnvironment;
+const startFleetServer = Effect.fn(function* (
+  store: ReturnType<typeof makeFleetStore>,
+  host: string,
+  saved: object = {},
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-fleet-" });
+  const { settingsPath } = yield* ServerConfig.deriveServerPaths(baseDir, undefined);
+  yield* fs.makeDirectory(path.dirname(settingsPath), { recursive: true });
+  yield* fs.writeFileString(settingsPath, JSON.stringify(saved));
+  yield* fs.writeFileString(
+    path.join(baseDir, "fleet.json"),
+    JSON.stringify({ url: "https://config.example.ts.net", token: "a".repeat(32) }),
+  );
+  const context = yield* Layer.build(
+    makeServerSettingsLayer(baseDir, { fleet: store.clientFor(host) }),
+  );
+  const service = Context.get(context, ServerSettingsModule.ServerSettingsService);
+  yield* service.start;
+  return { service, settingsPath };
+});
+
+const sharedServerKeys = sharedSettingKeys(SERVER_SETTING_SCOPES);
+const sharedClientKeys = sharedSettingKeys(CLIENT_SETTING_SCOPES);
+const serverDefaults = withForkServerDefaults(DEFAULT_SERVER_SETTINGS);
+const notDefault = (settings: ServerSettings) => [
+  ...sharedServerKeys.filter((key) => !Equal.equals(settings[key], serverDefaults[key])),
+  ...sharedClientKeys
+    .filter((key) => !Equal.equals(settings.clientPreferences?.[key], DEFAULT_CLIENT_SETTINGS[key]))
+    .map((key) => `client.${key}`),
+];
+const everySharedSetting = [...sharedServerKeys, ...sharedClientKeys.map((key) => `client.${key}`)];
+const sharedOf = (settings: ServerSettings) => ({
+  memory: settings.memory.enabled,
+  ...Struct.pick(settings, sharedServerKeys),
+  clientPreferences: Struct.pick(settings.clientPreferences ?? {}, sharedClientKeys),
+});
+
+const cleared = (record: object) =>
+  Object.fromEntries(Object.keys(record).map((key) => [key, null]));
+
+/** A generated value that differs from the default and survives being saved. */
+const sampleChange = Effect.fn(function* (
+  key: string,
+  schema: Schema.Codec<unknown, unknown>,
+  current: unknown,
+) {
+  const samples = yield* Arbitrary.sampleEffect(Arbitrary.schema(Schema.toType(schema)), {
+    count: 50,
+    seed: 1,
+  });
+  const saved = Schema.decodeUnknownOption(schema);
+  const encode = Schema.encodeUnknownOption(schema);
+  const value = samples.find(
+    (sample) =>
+      sample !== undefined &&
+      sample !== null &&
+      !Equal.equals(sample, current) &&
+      Equal.equals(Option.flatMap(encode(sample), saved), Option.some(sample)),
+  );
+  assert.isDefined(value, `no sample value for "${key}"`);
+  return [key, value] as const;
+});
+
+const receives = Effect.fn(function* (
+  service: ServerSettingsModule.ServerSettingsService["Service"],
+  matches: (settings: ServerSettings) => boolean,
+) {
+  const received = yield* service.streamChanges.pipe(
+    Stream.filter(matches),
+    Stream.runHead,
+    Effect.forkChild({ startImmediately: true }),
+  );
+  yield* TestClock.adjust("5 seconds");
+  assert.isTrue(Option.isSome(yield* Fiber.join(received)));
+});
+
+// Driven by the scope tables: a setting marked "shared" is covered without touching this test.
+it.effect("every shared setting reaches clean clients on this server and on a linked one", () =>
+  Effect.gen(function* () {
+    const store = makeFleetStore();
+    const { service: first } = yield* startFleetServer(store, "first");
+    const { service: second } = yield* startFleetServer(store, "second");
+    assert.deepStrictEqual(store.shared(), {}, "a server without choices imports nothing");
+
+    const serverPatch = Object.fromEntries(
+      yield* Effect.forEach(sharedServerKeys, (key) =>
+        sampleChange(key, ServerSettings.fields[key], serverDefaults[key]),
+      ),
+    );
+    const clientPreferences = Object.fromEntries(
+      yield* Effect.forEach(sharedClientKeys, (key) =>
+        sampleChange(key, ClientSettingsSchema.fields[key], DEFAULT_CLIENT_SETTINGS[key]),
+      ),
+    );
+    yield* first.updateSettings({ ...serverPatch, memory: { enabled: false }, clientPreferences });
+    const changed = yield* first.getSettings;
+    assert.deepStrictEqual(notDefault(changed), everySharedSetting);
+    // Shortcuts reach clients with the keybindings config instead.
+    assert.deepStrictEqual(
+      notDefault(
+        ServerSettingsModule.redactServerSettingsForClient(changed, { secretReferences: true }),
+      ),
+      everySharedSetting.filter((key) => key !== "fleetKeybindings"),
+    );
+    const isChanged = (settings: ServerSettings) =>
+      Equal.equals(sharedOf(settings), sharedOf(changed));
+    yield* receives(second, isChanged);
+
+    const before = store.shared();
+    const { service: clean } = yield* startFleetServer(store, "clean");
+    assert.deepStrictEqual(sharedOf(yield* clean.getSettings), sharedOf(changed));
+    assert.deepStrictEqual(store.shared(), before, "a clean server overwrites nothing");
+
+    yield* second.updateSettings({
+      ...Struct.pick(serverDefaults, sharedServerKeys),
+      favorites: [],
+      providerModelPreferences: {},
+      fleetKeybindings: [],
+      memory: { enabled: true },
+      // A patch merges these per entry, and null removes one.
+      usagePriceOverrides: cleared(changed.usagePriceOverrides),
+      usageModelAliases: cleared(changed.usageModelAliases),
+      clientPreferences: Struct.pick(DEFAULT_CLIENT_SETTINGS, sharedClientKeys),
+    });
+    const reset = sharedOf(yield* second.getSettings);
+    yield* receives(first, (settings) => Equal.equals(sharedOf(settings), reset));
+    assert.deepStrictEqual(
+      notDefault(yield* second.getSettings),
+      // Empty after a reset where the default is "never set", and the last two have no way back.
+      [
+        "fleetKeybindings",
+        "favorites",
+        "providerModelPreferences",
+        "offeredSourceControlProviders",
+        "usageModelFilter",
+      ],
+    );
+    assert.isTrue(reset.memory);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("the first host to import a setting wins and the other host's value is kept", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const store = makeFleetStore();
+    const { service: first } = yield* startFleetServer(store, "first");
+    yield* startFleetServer(store, "second", {
+      captainsEnabled: true,
+      clientPreferences: { language: "pl" },
+    });
+    yield* receives(first, (settings) => settings.captainsEnabled);
+
+    const late = yield* startFleetServer(store, "late", {
+      disabledSkills: ["late-skill"],
+      clientPreferences: { language: "de", foldBackgroundUpdates: true },
+    });
+    const settings = yield* late.service.getSettings;
+    assert.strictEqual(settings.clientPreferences?.language, "pl");
+    assert.deepStrictEqual(store.shared(), {
+      "shared.captainsEnabled": true,
+      "shared.disabledSkills": ["late-skill"],
+      "client.language": "pl",
+      "client.foldBackgroundUpdates": true,
+    });
+    const kept = yield* fs.readFileString(
+      path.join(path.dirname(late.settingsPath), "fleet-replaced-settings.json"),
+    );
+    assert.deepStrictEqual(JSON.parse(kept), { "client.language": "de" });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("a default saved on one host does not claim a setting from a host with a choice", () =>
+  Effect.gen(function* () {
+    const store = makeFleetStore();
+    yield* startFleetServer(store, "first", {
+      clientPreferences: { language: DEFAULT_CLIENT_SETTINGS.language },
+    });
+    assert.deepStrictEqual(store.shared(), {});
+    yield* startFleetServer(store, "second", {
+      clientPreferences: { language: "de" },
+    });
+    assert.deepStrictEqual(store.shared(), { "client.language": "de" });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("keeps a replaced value when the first exchange with the store is a write", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const store = makeFleetStore();
+    yield* startFleetServer(store, "first", {
+      branchNamePrefix: "fleet",
+      clientPreferences: { language: "pl" },
+    });
+    store.setOffline(true);
+    const { service, settingsPath } = yield* startFleetServer(store, "second", {
+      branchNamePrefix: "own",
+      clientPreferences: { language: "de" },
+    });
+    store.setOffline(false);
+    yield* service.updateSettings({ branchNamePrefix: "edited" });
+    const settings = yield* service.getSettings;
+    assert.strictEqual(settings.clientPreferences?.language, "pl");
+    assert.strictEqual(store.shared()["shared.branchNamePrefix"], "edited");
+    const kept = yield* fs.readFileString(
+      path.join(path.dirname(settingsPath), "fleet-replaced-settings.json"),
+    );
+    assert.deepStrictEqual(JSON.parse(kept), { "client.language": "de" });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("shares one voice choice between linked environments", () =>
+  Effect.gen(function* () {
+    const store = makeFleetStore();
+    const { service: first } = yield* startFleetServer(store, "first");
+    const { service: second } = yield* startFleetServer(store, "second");
+    const chose = (choice: VoiceAudioChoice) => (settings: ServerSettings) =>
+      Equal.equals(settings.clientPreferences?.voiceAudioChoice, choice);
     const picked = { id: "grant", destination: { kind: "device" as const } };
     yield* first.updateSettings({ clientPreferences: { voiceAudioChoice: picked } });
-    yield* receives(second, picked);
+    yield* receives(second, chose(picked));
     yield* second.updateSettings({ clientPreferences: { voiceAudioChoice: "off" } });
-    yield* receives(first, "off");
+    yield* receives(first, chose("off"));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
