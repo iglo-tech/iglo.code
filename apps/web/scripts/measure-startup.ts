@@ -7,7 +7,8 @@
  *
  * The browser reaches the server through an HTTP/2 + TLS proxy that holds every byte for half the
  * round trip in each direction, like a phone on Tailscale Serve. CPU throttling is Chromium's.
- * Measure on a quiet host; see docs/operations/00_development.md.
+ * Pass --url and --thread once per server to compare builds: their visits alternate, so other work
+ * on the host slows them alike. See docs/operations/00_development.md.
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
@@ -21,8 +22,8 @@ import { chromium, type BrowserContext } from "playwright";
 
 const { values: args } = NodeUtil.parseArgs({
   options: {
-    url: { type: "string" },
-    thread: { type: "string" },
+    url: { type: "string", multiple: true, default: [] },
+    thread: { type: "string", multiple: true, default: [] },
     runs: { type: "string", default: "5" },
     rtt: { type: "string", default: "150" },
     cpu: { type: "string", default: "4" },
@@ -31,10 +32,8 @@ const { values: args } = NodeUtil.parseArgs({
     out: { type: "string" },
   },
 });
-if (!args.url || !args.thread) throw new Error("Pass --url <pairing URL> and --thread <path>.");
-const pairingUrl = new URL(args.url);
-const threadPath = args.thread;
-const upstream = { host: pairingUrl.hostname, port: Number(pairingUrl.port || 80) };
+if (args.url.length === 0 || args.url.length !== args.thread.length)
+  throw new Error("Pass --url <pairing URL> and --thread <path>, once per server.");
 
 const listen = (server: NodeNet.Server) =>
   new Promise<number>((resolve) => {
@@ -42,7 +41,7 @@ const listen = (server: NodeNet.Server) =>
   });
 
 /** HTTP/2 for requests and HTTP/1.1 upgrades for sockets, as Tailscale Serve answers. */
-async function startTlsFront(directory: string) {
+async function startTlsFront(directory: string, upstream: { host: string; port: number }) {
   const key = NodePath.join(directory, "key.pem");
   const cert = NodePath.join(directory, "cert.pem");
   NodeChildProcess.execFileSync(
@@ -240,29 +239,43 @@ const median = (numbers: ReadonlyArray<number | undefined>) => {
   return sorted.length * 2 < numbers.length ? undefined : sorted[Math.floor(sorted.length / 2)];
 };
 
-const scratch = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "web-startup-"));
-const front = await startTlsFront(scratch);
-const { delay, port } = await startDelay(front.port);
-const origin = `https://localhost:${port}`;
-const executablePath = process.env.T3_WEB_REGRESSION_BROWSER;
-const context = await chromium.launchPersistentContext(NodePath.join(scratch, "profile"), {
-  ...(executablePath ? { executablePath } : { channel: "chromium" }),
-  headless: true,
-  viewport: { width: Number(args.width), height: 915 },
-  args: [`--ignore-certificate-errors-spki-list=${front.spki}`],
-});
-await context.addInitScript(observeStartup);
-try {
+async function openServer(pairingUrl: URL, threadPath: string) {
+  const scratch = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "web-startup-"));
+  const front = await startTlsFront(scratch, {
+    host: pairingUrl.hostname,
+    port: Number(pairingUrl.port || 80),
+  });
+  const { delay, port } = await startDelay(front.port);
+  const origin = `https://localhost:${port}`;
+  const executablePath = process.env.T3_WEB_REGRESSION_BROWSER;
+  const context = await chromium.launchPersistentContext(NodePath.join(scratch, "profile"), {
+    ...(executablePath ? { executablePath } : { channel: "chromium" }),
+    headless: true,
+    viewport: { width: Number(args.width), height: 915 },
+    args: [`--ignore-certificate-errors-spki-list=${front.spki}`],
+  });
+  const close = async () => {
+    await context.close();
+    await NodeFSP.rm(scratch, { recursive: true, force: true });
+  };
+  await context.addInitScript(observeStartup);
+  const url = `${origin}${threadPath}`;
   const pairing = await context.newPage();
   await pairing.goto(`${origin}${pairingUrl.pathname}${pairingUrl.search}${pairingUrl.hash}`);
-  await pairing.waitForURL((url) => url.pathname !== "/pair", { timeout: 60_000 });
-  await pairing.goto(`${origin}${threadPath}`);
+  await pairing.waitForURL(({ pathname }) => pathname !== "/pair", { timeout: 60_000 });
+  await pairing.goto(url);
   // The first save of the shell and thread comes seconds after they arrive.
   await pairing.waitForTimeout(8_000);
   await pairing.close();
   // Chromium writes its compiled-code cache over the first few visits.
-  for (let index = 0; index < 2; index++) await visit(context, `${origin}${threadPath}`, 1, false);
+  for (let index = 0; index < 2; index++) await visit(context, url, 1, false);
+  return { name: pairingUrl.host, context, delay, url, close };
+}
 
+const servers = await Promise.all(
+  args.url.map((url, index) => openServer(new URL(url), args.thread[index]!)),
+);
+try {
   const cpu = Number(args.cpu);
   const rtt = Number(args.rtt);
   const scenarios = [
@@ -272,21 +285,27 @@ try {
     { name: `after release ${cpu}x ${rtt}ms`, cpu, rtt, cold: true },
   ].filter(({ name }) => name.startsWith(args.only));
   const rows: Record<string, Record<string, number | string>> = {};
-  const raw: Record<string, unknown> = {};
+  const raw: Record<string, Array<Awaited<ReturnType<typeof visit>>>> = {};
   for (const scenario of scenarios) {
-    delay.rtt = scenario.rtt;
-    const results: Array<Awaited<ReturnType<typeof visit>>> = [];
     // Cold runs vary less and cost several times more.
     const runs = Math.max(1, scenario.cold ? Math.ceil(Number(args.runs) / 2) : Number(args.runs));
     for (let run = 0; run < runs; run++)
-      results.push(await visit(context, `${origin}${threadPath}`, scenario.cpu, scenario.cold));
-    raw[scenario.name] = results;
-    rows[scenario.name] = Object.fromEntries(
+      for (const { name, context, delay, url } of servers) {
+        delay.rtt = scenario.rtt;
+        (raw[`${scenario.name} ${name}`] ??= []).push(
+          await visit(context, url, scenario.cpu, scenario.cold),
+        );
+      }
+  }
+  for (const [name, results] of Object.entries(raw)) {
+    const usable = results.flatMap((result) => result.usable ?? []);
+    rows[name] = Object.fromEntries(
       (Object.keys(results[0]!) as Array<keyof (typeof results)[0]>).map((key) => {
         const value = median(results.map((result) => result[key]));
         return [key, value === undefined ? "never" : Math.round(value * 10) / 10];
       }),
     );
+    rows[name].fastestUsable = usable.length > 0 ? Math.round(Math.min(...usable)) : "never";
   }
   console.log(
     `load average ${NodeOS.loadavg()[0]!.toFixed(1)} on ${NodeOS.availableParallelism()} cores`,
@@ -294,7 +313,6 @@ try {
   console.table(rows);
   if (args.out) await NodeFSP.writeFile(args.out, JSON.stringify(raw, null, 2));
 } finally {
-  await context.close();
-  await NodeFSP.rm(scratch, { recursive: true, force: true });
+  await Promise.all(servers.map(({ close }) => close()));
 }
 process.exit(0);

@@ -66,7 +66,7 @@ Time a production build, since a dev server loads thousands of separate modules.
 bun apps/web/scripts/measure-startup.ts --url '<pairing URL>' --thread /<environmentId>/<threadId>
 ```
 
-It reports medians for a warm start and for the first start after a release, at full speed and at 4x CPU with a 150 ms round trip. Add `--only "warm 4x"` for one of them. Compare two builds back to back on a quiet host: at a load average of 30 the same build took five times longer.
+It reports medians for a warm start and for the first start after a release, at full speed and at 4x CPU with a 150 ms round trip. Add `--only "warm 4x"` for one of them. To compare two builds, run both servers and pass `--url` and `--thread` once for each: their visits alternate, so other work on the host slows both alike. Still prefer a quiet host: at a load average of 30 the same build took five times longer.
 
 ### Replay provider
 
