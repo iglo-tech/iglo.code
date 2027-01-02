@@ -191,13 +191,14 @@ const recoverFromLimit = (thread: ThreadId, autoResume: boolean, snooze = false)
   });
 
 describe("Spec: Stuck Work Cards", () => {
-  const ownerStory = Story.make({
+  const ownerOptions = {
     name: "stuck-cards",
     continueThreadsAfterServerUpdate: true,
     ownerCards: true,
     autoResumeLimitedThreads: true,
     providers: { codex: { driver: "codex" }, claude: { driver: "claudeAgent" } },
-  });
+  } as const;
+  const ownerStory = Story.make(ownerOptions);
   const otherModel = { instanceId: ProviderInstanceId.make("claude"), model: "other-model" };
   const bot = { botId: bots.id, brief: "" };
   const botTurn = (thread: ThreadId) => [
@@ -366,6 +367,26 @@ describe("Spec: Stuck Work Cards", () => {
         assert.lengthOf(cards, 1);
         assert.match(cards[0]!.body, /continues by itself/);
       }),
+    );
+  });
+
+  it.effect("limited work that only sleeps until the reset gets its card then", () => {
+    const thread = Thread.ref("cards-limit-snoozed");
+    return Story.make({ ...ownerOptions, autoResumeLimitedThreads: false })(
+      botTurn(thread),
+      Story.emit(
+        Provider.turnFailed(thread, {
+          class: "usage_limit",
+          code: "usage_limit",
+          message: "Usage limit reached",
+          resetInMs: 60 * 60_000,
+        }),
+      ),
+      recoverFromLimit(thread, false, true),
+      Story.advance("50 minutes"),
+      statuses(),
+      Story.advance("15 minutes"),
+      statuses("open"),
     );
   });
 

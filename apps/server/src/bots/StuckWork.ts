@@ -343,11 +343,11 @@ const make = Effect.fn("StuckWork.make")(function* () {
     // A card already posted stays while the thread is snoozed or held: only its owner, or newer
     // work, ends it.
     if (incident.held) return undefined;
-    // Limit recovery snoozes until the reset by itself. Only the owner's own snooze means "later".
-    const snoozedByRecovery =
-      thread.limitRecovery?.runId === run.id && thread.limitRecovery.snooze === true;
+    // A snooze that only covers the wait for an automatic resume does not mean "later".
+    const recovery = thread.limitRecovery?.runId === run.id ? thread.limitRecovery : undefined;
+    const snoozedToResume = recovery?.autoResume === true && recovery.snooze === true;
     const snoozedUntil =
-      resumes || snoozedByRecovery || thread.snoozedUntil == null
+      resumes || snoozedToResume || thread.snoozedUntil == null
         ? 0
         : DateTime.toEpochMillis(thread.snoozedUntil);
     if (snoozedUntil > now) return snoozedUntil;
