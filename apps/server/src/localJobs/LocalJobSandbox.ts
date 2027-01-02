@@ -94,14 +94,17 @@ export function scopeProperties(input: {
 
 /**
  * What a cgroup holds in RAM and swap, less the page cache and slab the kernel can just drop.
- * Pages in zswap count as swap, so their compressed copy in RAM is left out.
+ * Swap already counts pages that are in zswap or were just read back, so their copy in RAM is left out.
  */
 export function usedCgroupMemory(current: string, swap: string, stat: string): number {
   const values = parseKeyValues(stat.replaceAll(" ", "="));
-  const reclaimable = ["inactive_file", "active_file", "slab_reclaimable", "zswap"].reduce(
-    (sum, key) => sum + Number(values.get(key) ?? 0),
-    0,
-  );
+  const reclaimable = [
+    "inactive_file",
+    "active_file",
+    "slab_reclaimable",
+    "zswap",
+    "swapcached",
+  ].reduce((sum, key) => sum + Number(values.get(key) ?? 0), 0);
   return Math.max(0, Number(current.trim()) - reclaimable) + Number(swap.trim());
 }
 
