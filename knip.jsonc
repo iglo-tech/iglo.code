@@ -313,6 +313,7 @@
         "src/epubPreviewMain.tsx!",
         "scripts/warm-dep-cache.ts",
         "scripts/verify-built-boot.ts",
+        "scripts/measure-startup.ts",
         "test/fixtures/**/*.mjs",
       ],
       // UI component modules are copied and adapted as cohesive sets. Keep their

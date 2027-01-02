@@ -1,7 +1,13 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../connection/catalog";
+import {
+  discardRememberedPrimary,
+  rememberedPrimaryAtStartup,
+  rememberPrimary,
+} from "../environments/primary/remembered";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 
 export const primaryEnvironmentIdAtom = Atom.make((get) => {
@@ -50,4 +56,36 @@ export function startHostEnvironmentLookup(): void {
     ?.getHostEnvironmentId?.()
     .then((environmentId) => appAtomRegistry.set(hostEnvironmentIdAtom, environmentId))
     .catch(() => {});
+}
+
+const primaryConnectionAtom = Atom.make((get) => {
+  const environmentId = get(primaryEnvironmentIdAtom);
+  const entry =
+    environmentId === null
+      ? undefined
+      : get(environmentCatalog.catalogValueAtom).entries.get(environmentId);
+  if (environmentId === null || entry === undefined) return null;
+  const state = AsyncResult.getOrElse(get(environmentCatalog.stateAtom(environmentId)), () => null);
+  return { environmentId, label: entry.target.label, state };
+}).pipe(Atom.withLabel("web-primary-connection"));
+
+/** Keeps what the next page opens with: see `rememberedPrimaryAtStartup`. */
+export function startPrimaryMemory(): void {
+  appAtomRegistry.subscribe(
+    primaryConnectionAtom,
+    (primary) => {
+      if (primary === null || primary.state === null) return;
+      const { environmentId, label, state } = primary;
+      // A connection proves both the session and which install answers here.
+      if (state.phase === "connected") rememberPrimary({ environmentId, label });
+      else if (
+        state.lastFailure?._tag === "ConnectionBlockedError" &&
+        state.lastFailure.failureCause === "different_install" &&
+        rememberedPrimaryAtStartup() !== null
+      ) {
+        discardRememberedPrimary();
+      }
+    },
+    { immediate: true },
+  );
 }

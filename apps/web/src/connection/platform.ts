@@ -47,6 +47,7 @@ import { APP_VERSION } from "../branding";
 import { getClientLabs, getClientTelemetryTier } from "../cloud/publicConfig";
 import { requestSessionStateEffect } from "../environments/primary/auth";
 import { readDesktopPrimaryBearerToken } from "../environments/primary/desktopAuth";
+import { rememberedPrimaryAtStartup } from "../environments/primary/remembered";
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
 import { subscribePageReturn } from "../lib/documentActivity";
 import { ipcErrorMessage } from "../lib/ipcError";
@@ -296,6 +297,37 @@ const layerCapabilities = Layer.effectContext(
   }),
 );
 
+const primaryRegistration = (
+  { target }: PrimaryEnvironmentTarget,
+  { environmentId, label }: Pick<PrimaryConnectionTarget, "environmentId" | "label">,
+) =>
+  new PrimaryConnectionRegistration({
+    target: new PrimaryConnectionTarget({ environmentId, label, ...target }),
+  });
+
+const primarySignature = ({ target }: PrimaryEnvironmentTarget) =>
+  `primary|${target.httpBaseUrl}|${target.wsBaseUrl}`;
+
+/**
+ * Lists the remembered server at once, so its saved threads show before it answers. Connecting reads
+ * its descriptor anyway and refuses another install, which `startPrimaryMemory` acts on.
+ */
+function rememberedPrimaryRegistrations(): Map<string, CachedPlatformRegistration> {
+  const remembered = rememberedPrimaryAtStartup();
+  const target = remembered === null ? null : readPrimaryEnvironmentTarget();
+  return remembered === null || target === null
+    ? new Map()
+    : new Map([
+        [
+          PRIMARY_LOCAL_ENVIRONMENT_ID,
+          {
+            signature: primarySignature(target),
+            registration: primaryRegistration(target, remembered),
+          },
+        ],
+      ]);
+}
+
 const loadPrimaryConnectionRegistration = Effect.fn(
   "web.connectionPlatform.loadPrimaryConnectionRegistration",
 )(function* (resolved: PrimaryEnvironmentTarget) {
@@ -305,14 +337,7 @@ const loadPrimaryConnectionRegistration = Effect.fn(
     Effect.provide(PrimaryEnvironmentHttpLayer.layer),
     Effect.mapError(mapRemoteEnvironmentError),
   );
-  return new PrimaryConnectionRegistration({
-    target: new PrimaryConnectionTarget({
-      environmentId: descriptor.environmentId,
-      label: descriptor.label,
-      httpBaseUrl: resolved.target.httpBaseUrl,
-      wsBaseUrl: resolved.target.wsBaseUrl,
-    }),
-  });
+  return primaryRegistration(resolved, descriptor);
 });
 
 const loadSecondaryConnectionRegistration = Effect.fn(
@@ -507,7 +532,7 @@ const layerPlatformConnectionSource = Layer.effect(
         registrations: Stream.empty,
       });
     }
-    const cacheRef = yield* Ref.make(new Map<string, CachedPlatformRegistration>());
+    const cacheRef = yield* Ref.make(rememberedPrimaryRegistrations());
     const rejectedRef = yield* Ref.make(new Map<string, RejectedSecondaryBootstrap>());
 
     const buildPlatformRegistrations = Effect.gen(function* () {
@@ -533,7 +558,7 @@ const layerPlatformConnectionSource = Layer.effect(
         });
       } else if (primaryTopologyRead.target !== null) {
         const primaryTarget = primaryTopologyRead.target;
-        const signature = `primary|${primaryTarget.target.httpBaseUrl}|${primaryTarget.target.wsBaseUrl}`;
+        const signature = primarySignature(primaryTarget);
         const cached = previous.get(PRIMARY_LOCAL_ENVIRONMENT_ID);
         if (
           cached !== undefined &&

@@ -48,7 +48,7 @@ import { startDefaultThemeAdoption } from "./hooks/useDefaultTheme";
 import { startEnvironmentThemeRepaint } from "./hooks/useEnvironmentTheme";
 import { startThemeBackground } from "./themeBackground";
 import { startWebComposerDraftSync } from "./state/composerDraftSync";
-import { startHostEnvironmentLookup } from "./state/primaryEnvironment";
+import { startHostEnvironmentLookup, startPrimaryMemory } from "./state/primaryEnvironment";
 import {
   ensureClientSettingsHydrated,
   getClientSettings,
@@ -336,6 +336,7 @@ export function startAppServices(): AppRouter {
   startKeybindingsUpdateToasts(router);
   startThreadNotifications(appAtomRegistry, router);
   startHostEnvironmentLookup();
+  startPrimaryMemory();
   appAtomRegistry.subscribe(primaryRelayTracingAllowedAtom, setServerRelayTelemetry, {
     immediate: true,
   });

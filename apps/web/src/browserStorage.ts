@@ -177,6 +177,9 @@ export const BROWSER_STORAGE = {
   "t3code:connection-runtime": {
     technical: "Servers this browser is paired with, their credentials and cached threads.",
   },
+  "iglo-code:primary-environment:v1": {
+    cacheOf: "Which server this origin reached last, so a page opens on its saved threads.",
+  },
   "iglo.code:linked-machines:v1": { cacheOf: "Machines the server is linked to." },
   "t3code:github-routing:*": {
     technical: "Trust in a paired server, bound to this browser's own connection to it.",

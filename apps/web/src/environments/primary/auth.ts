@@ -20,6 +20,7 @@ import {
 
 import { PrimaryEnvironmentHttpClient } from "./httpClient";
 import { readDesktopPrimaryBearerToken } from "./desktopAuth";
+import { discardRememberedPrimary, rememberedPrimaryAtStartup } from "./remembered";
 import { runPrimaryHttp } from "../../lib/runtime";
 import { getMessages, msg } from "gt-react";
 
@@ -379,6 +380,21 @@ async function bootstrapServerAuth(urlCredential: string | null): Promise<Server
   }
 }
 
+const SESSION_RECHECK_MS = 10_000;
+
+/**
+ * Settles a session the page already opened with. Only the server can reject it: one that cannot be
+ * reached leaves the saved copy up, like a connection lost later.
+ */
+async function confirmRememberedSession(): Promise<void> {
+  let gate: ServerAuthGateState | null = null;
+  while (gate === null) {
+    gate = await bootstrapServerAuth(null).catch(() => null);
+    if (gate === null) await waitForBootstrapRetry(SESSION_RECHECK_MS);
+  }
+  if (gate.status !== "authenticated") discardRememberedPrimary();
+}
+
 export async function submitServerAuthCredential(credential: string): Promise<void> {
   const trimmedCredential = credential.trim();
   if (!trimmedCredential) {
@@ -418,6 +434,12 @@ export async function resolveInitialServerAuthGateState(): Promise<ServerAuthGat
     }
 
     if (resolvedAuthenticatedGateState?.status === "authenticated") {
+      return resolvedAuthenticatedGateState;
+    }
+
+    if (rememberedPrimaryAtStartup() !== null) {
+      resolvedAuthenticatedGateState = { status: "authenticated" };
+      void confirmRememberedSession();
       return resolvedAuthenticatedGateState;
     }
   }
