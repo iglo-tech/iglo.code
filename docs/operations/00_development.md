@@ -58,6 +58,16 @@ Each minute and on clean shutdown, the server appends one aggregate to `debug/hi
 - `outputs` counts command and tool rows with output present on detail requests, completed command subscriptions and exports. Completed command subscriptions include guest reads and count the text returned. Results can be clipped. Keep exports separate. Agent rows count after response limits, task result lookups count internal reads, and handoffs count selected rows before delivery.
 - Check `droppedRows`, `lostIntervals`, missing time ranges and unknown groups before using a low count. The probe limits each batch to 4,096 distinct counter keys. It cannot see local cache hits, prove a person read an output, or establish that deletion is safe.
 
+### Measure startup
+
+Time a production build, since a dev server loads thousands of separate modules. Copy a realistic data set with `vp run migrate-dev-db`, build `apps/web`, run `bun apps/server/src/bin.ts serve --port <port> --no-browser --base-dir .iglo.code` with a private `HOME`, and mint a link with `pair --no-tailscale` (without that flag `pair` publishes the server on the host's tailnet). Then:
+
+```sh
+bun apps/web/scripts/measure-startup.ts --url '<pairing URL>' --thread /<environmentId>/<threadId>
+```
+
+It reports medians for a warm start and for the first start after a release, at full speed and at 4x CPU with a 150 ms round trip. Add `--only "warm 4x"` for one of them. Compare two builds back to back on a quiet host: at a load average of 30 the same build took five times longer.
+
 ### Replay provider
 
 `vp run dev` registers `Replay (dev)` ([dev-replay-agent.ts](../../apps/server/scripts/dev-replay-agent.ts)), a local ACP agent that plays recorded transcripts with simulated streaming, so the real adapter, orchestration, and UI run without a paid model. Each scenario is a model and each prompt plays the next recorded turn. Bundled servers skip it; dev servers add it back on start, so turn it off in Settings instead of removing it. Add a `SCENARIOS` entry pointing at a generic ACP fixture (`registry_transcript.ndjson`) or a file in [dev-replay](../../apps/server/scripts/dev-replay). It drops session setup and vendor frames, so Grok and fx recordings lose vendor-only behavior.

@@ -7,7 +7,7 @@
  *
  * The browser reaches the server through an HTTP/2 + TLS proxy that holds every byte for half the
  * round trip in each direction, like a phone on Tailscale Serve. CPU throttling is Chromium's.
- * See docs/operations/00_development.md before comparing numbers.
+ * Measure on a quiet host; see docs/operations/00_development.md.
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
