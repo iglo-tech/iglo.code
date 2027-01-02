@@ -102,7 +102,7 @@ interface SidebarProjectScopeInput {
 }
 
 /** Resolves each of `keys` to its current group key without rescanning every group per key. */
-export function createSidebarProjectScopeKeyResolver(
+function createSidebarProjectScopeKeyResolver(
   input: SidebarProjectScopeInput,
 ): (key: string) => string | null {
   // The sidebar resolves on every render, so the usual zero or one key skips the index.

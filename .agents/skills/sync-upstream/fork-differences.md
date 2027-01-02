@@ -1130,6 +1130,11 @@ current when an authorized change replaces a decision.
   gone; a stale `forkRouterConfidenceThreshold` in settings.json is ignored, and startup drops the
   backfilled `router.open` default from keybindings.json (`RETIRED_DEFAULT_KEYBINDINGS` in
   [keybindings.ts](../../../apps/server/src/keybindings.ts)).
+- **Captains (Labs, hidden).** Named "Captains", not "T3 Captains". A captain session never gets the
+  `memory` capability, since its tool list (`captainTools.ts`) has no memory tools. Bot threads cannot
+  become a captain or move to one: the bot instructions need tools a captain lacks, and the move would
+  replace the lineage bots are found by (`canBeCaptain` on the server, `captainMenuState` and
+  `captainsFor` in client-runtime).
 - **Retired fork features.** Project consultation (`consult_project`, read-only threads, #98),
   agent roles and the user profile (#99), and the decision queue (#101) were removed. Nothing
   migrates their data: settings.json keys `forkRolesDirectory`, `forkUserProfilePath`,

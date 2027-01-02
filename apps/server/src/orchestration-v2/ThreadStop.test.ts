@@ -314,17 +314,7 @@ it.effect.each([
           : childState === "bound"
             ? "running"
             : "completed";
-      yield* apply({
-        type: "run.updated",
-        threadId: childThreadId,
-        occurredAt: now,
-        payload: { ...runAtStart, status: "running", delegatedTaskId: taskId },
-      });
-      assert.equal(
-        (yield* orchestrator.getThreadProjection(childThreadId)).runs[0]?.delegatedTaskId,
-        taskId,
-      );
-      // A terminal write based on the attempt's start snapshot loses a later steer binding.
+      // Runs stored by older versions can lack the binding: a terminal write used to drop it.
       yield* apply({
         type: "run.updated",
         threadId: childThreadId,
