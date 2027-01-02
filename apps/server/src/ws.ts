@@ -191,6 +191,7 @@ import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.t
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import { Bots } from "./bots/Bots.ts";
+import * as ComposerDrafts from "./composerDrafts.ts";
 import * as HomeWidgets from "./homeWidgets.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
@@ -3592,6 +3593,7 @@ const layerWsRpc = (
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
         const bots = yield* Bots;
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
+        const composerDrafts = yield* ComposerDrafts.ComposerDraftService;
         const workflows = yield* Workflows.Workflows;
         const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
         // The service's messages are built from its own attributes, so they are safe to send.
@@ -4206,6 +4208,8 @@ const layerWsRpc = (
           [WS_METHODS.botsCardsSetStatus]: bots.setStatus,
           [WS_METHODS.botsCardsRunAction]: bots.runAction,
           [WS_METHODS.botsIntakeSend]: bots.send,
+          [WS_METHODS.composerDraftsSubscribe]: (_input) => composerDrafts.subscribe(),
+          [WS_METHODS.composerDraftsWrite]: (input) => composerDrafts.write(input),
           [WS_METHODS.homeWidgetsSubscribe]: (_input) => homeWidgets.subscribeList(),
           [WS_METHODS.homeWidgetsApplyEdits]: (input) =>
             Effect.annotateCurrentSpan({ "home_widget.id": input.id }).pipe(

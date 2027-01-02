@@ -2432,8 +2432,9 @@ function ComposerPromptEditorTiptapInner(
     const requested = requestedRangeRef.current;
     requestedRangeRef.current = null;
     // A side chat's tab focuses the DOM node, so the editor itself has to open at the saved place.
+    // Text from another device comes with the caret's new place saved for it.
     const saved =
-      initialSelection && isPersistentDraftKey(draftKey)
+      (initialSelection || previousSnapshot.value !== value) && isPersistentDraftKey(draftKey)
         ? readDraftSelection(draftKey, value)
         : null;
     const range = !draftChanged && requested?.value === value ? requested : saved;
