@@ -68,7 +68,7 @@ function serialize(root: HTMLElement): string {
     const original = originals[index]!;
     const element = copies[index]!;
     if (original.matches(REPLACED) || original.shadowRoot) {
-      const box = copy.ownerDocument.createElement("div");
+      const box = copy.ownerDocument.createElement("span");
       const { display, position } = getComputedStyle(original);
       box.className = original.className;
       box.style.cssText = `${original.style.cssText};display:${display === "inline" ? "inline-block" : display};position:${position};width:${original.offsetWidth}px;height:${original.offsetHeight}px;visibility:hidden`;
@@ -133,8 +133,20 @@ function forgetLastViews(): void {
   database?.transaction(STORE, "readwrite").objectStore(STORE).clear();
 }
 
-/** Calls back once the app shows these parts, or has failed to for a while. */
-function whenDrawn(root: HTMLElement, landmarks: ReadonlyArray<string>, drawn: () => void): void {
+/** Opening the app at `/` continues to a draft. Any other move means the saved chat is not coming back. */
+const hasLeft = (startPath: string) => {
+  const { pathname } = window.location;
+  if (startPath === "/") return pathname !== "/" && !pathname.startsWith("/draft/");
+  return decodeURIComponent(pathname) !== decodeURIComponent(startPath);
+};
+
+/** Calls back once the app shows these parts or another page, or has failed to for a while. */
+function whenDrawn(
+  root: HTMLElement,
+  startPath: string,
+  landmarks: ReadonlyArray<string>,
+  drawn: () => void,
+): void {
   let timeout: number | undefined;
   const finish = () => {
     observer.disconnect();
@@ -144,9 +156,7 @@ function whenDrawn(root: HTMLElement, landmarks: ReadonlyArray<string>, drawn: (
   const check = () => {
     if (document.getElementById("boot-shell")) return;
     timeout ??= window.setTimeout(finish, REPLACE_TIMEOUT_MS);
-    const { pathname } = window.location;
-    const isElsewhere = pathname !== "/" && !isChat(pathname);
-    if (isElsewhere || landmarks.every((selector) => root.querySelector(selector))) finish();
+    if (hasLeft(startPath) || landmarks.every((selector) => root.querySelector(selector))) finish();
   };
   const observer = new MutationObserver(check);
   observer.observe(root, { childList: true, subtree: true });
@@ -160,12 +170,13 @@ function whenDrawn(root: HTMLElement, landmarks: ReadonlyArray<string>, drawn: (
 export function startLastView(): void {
   const root = document.getElementById("root");
   if (!root || window.desktopBridge) return;
-  const startedAtHome = window.location.pathname === "/";
+  const startPath = window.location.pathname;
   void Promise.resolve(window.lastViewShown).then(() => {
     const shown = document.getElementById("last-view")?.dataset.landmarks;
-    whenDrawn(root, shown?.split("|") ?? LANDMARKS.slice(0, 1), () => {
+    whenDrawn(root, startPath, shown?.split("|") ?? LANDMARKS.slice(0, 1), () => {
+      if (hasLeft(startPath)) return forgetLastViews();
       requestAnimationFrame(hideLastView);
-      if (!startedAtHome) return;
+      if (startPath !== "/") return;
       // The next start opens an empty draft again, so one with text in it is no picture of that.
       window.setTimeout(() => {
         const isEmptyDraft =

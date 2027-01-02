@@ -94,3 +94,22 @@ it("shows the chat as it was left, and only to the browser still signed in to th
   document.dispatchEvent(new Event("visibilitychange"));
   expect(await startAgain(page.root)).toBeNull();
 });
+
+it("uncovers the app at once when the saved chat is gone and another page opens", async () => {
+  using page = setup();
+  const view = document.createElement("iframe");
+  view.id = "last-view";
+  view.dataset.landmarks = "[data-chat-composer-form]|[data-timeline-row-id]";
+  document.body.append(view);
+  page.root.innerHTML = `<div id="boot-shell"></div>`;
+  window.lastViewShown = Promise.resolve();
+  startLastView();
+
+  page.root.innerHTML = "<p>Loading</p>";
+  await Promise.resolve();
+  expect(view.isConnected).toBe(true);
+
+  window.history.replaceState(null, "", "/draft/1");
+  page.root.innerHTML = `<form data-chat-composer-form="true"></form>`;
+  await vi.waitFor(() => expect(view.isConnected).toBe(false));
+});
