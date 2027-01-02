@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts/settingScopes";
 import {
   ClientPreferences,
+  DEFAULT_CLIENT_SETTINGS,
   DEFAULT_SERVER_SETTINGS,
   MemorySettings,
   ServerSettings,
@@ -105,7 +106,13 @@ function entries(settings: ServerSettings, locked: ReadonlySet<string>) {
   return values;
 }
 
-const defaults = entries(withForkServerDefaults(DEFAULT_SERVER_SETTINGS), new Set());
+const defaults = entries(
+  {
+    ...withForkServerDefaults(DEFAULT_SERVER_SETTINGS),
+    clientPreferences: DEFAULT_CLIENT_SETTINGS,
+  },
+  new Set(),
+);
 // A host that never chose a value has nothing to import, so it cannot claim a key with a default.
 const chosen = (values: Values): Values =>
   Object.fromEntries(
@@ -133,8 +140,9 @@ const merge = Effect.fn("FleetSettings.merge")(function* (
     if (!locked.has(key)) {
       const strict = restrictions.get(keyPath(key));
       if (strict !== undefined && settings[key] === strict) continue;
-      if (key === "usageModelFilter" && values[keyPath(key)] === null)
-        delete result.usageModelFilter;
+      // `entries` sends null for an optional setting that is not set.
+      if (values[keyPath(key)] === null && ServerSettings.fields[key].ast.context?.isOptional)
+        Reflect.deleteProperty(result, key);
       else read(result, key, keyPath(key), ServerSettings.fields[key]);
     }
   }
@@ -330,8 +338,13 @@ const make = Effect.gen(function* () {
         return after;
       }
       if (!response.values) return yield* failure();
-      if (pull && !compared) {
-        yield* keepReplaced(chosen(all), response.values).pipe(Effect.mapError(failure));
+      if (!compared) {
+        const own = Object.entries(chosen(pull ? all : previous)).filter(
+          ([key]) => pull || !Object.hasOwn(changes, key),
+        );
+        yield* keepReplaced(Object.fromEntries(own), response.values).pipe(
+          Effect.mapError(failure),
+        );
         compared = true;
       }
       const result = yield* merge(after, response.values, locked);

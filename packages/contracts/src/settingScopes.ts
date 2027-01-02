@@ -4,6 +4,7 @@ import type { ClientSettings, MemorySettings, ServerSettings } from "./settings.
 /**
  * `shared` applies on every device and linked machine, `host` stays in one machine's private Fleet
  * record, `local` never leaves its machine, and `custom` is synced by the code its reason names.
+ * A scope covers the whole value, so a nested field that needs another one becomes its own setting.
  */
 export type SettingScope =
   | "shared"
@@ -220,7 +221,7 @@ export const SERVER_SETTING_SCOPES = {
   cloudSpeechCredentials: CREDENTIAL,
   speechModelId: "shared",
   memory: { custom: "Each field follows MEMORY_SETTING_SCOPES." },
-  speechAcceleration: "shared",
+  speechAcceleration: { host: "Can name a GPU of that machine." },
   speechModelUnloadTimeout: "shared",
   speechProjectCustomWords: "shared",
   speechPostProcessingModelSelection: "shared",
@@ -323,7 +324,10 @@ export const PROVIDER_INSTANCE_SCOPES = {
   usageAccess: { host: "Access policy of an account on that machine." },
   environment: CREDENTIAL,
   config: { local: "Binary paths, launch arguments and API keys." },
-} as const satisfies Record<keyof ProviderInstanceConfig, SettingScope>;
+} as const satisfies Record<
+  keyof ProviderInstanceConfig,
+  Extract<SettingScope, { readonly host: string } | { readonly local: string }>
+>;
 
 export const MEMORY_SETTING_SCOPES = {
   enabled: "shared",
@@ -331,4 +335,7 @@ export const MEMORY_SETTING_SCOPES = {
   binaryPath: { local: "A path on this machine." },
   keySource: { local: "Names which of this machine's credentials to use." },
   openrouterApiKey: CREDENTIAL,
-} as const satisfies Record<keyof MemorySettings, SettingScope>;
+} as const satisfies Record<
+  keyof MemorySettings,
+  Extract<SettingScope, "shared" | { readonly local: string }>
+>;
