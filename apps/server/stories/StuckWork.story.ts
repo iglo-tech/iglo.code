@@ -172,7 +172,7 @@ describe("Spec: Stuck Work", () => {
 });
 
 /** What the usage-limit worker sends: first it arms the resume, then it resumes after the reset. */
-const recoverFromLimit = (thread: ThreadId, autoResume: boolean) =>
+const recoverFromLimit = (thread: ThreadId, autoResume: boolean, snooze = false) =>
   Story.when({
     _tag: "CommandBuilder",
     label: autoResume ? "arm resume at reset" : "resume at reset",
@@ -182,7 +182,7 @@ const recoverFromLimit = (thread: ThreadId, autoResume: boolean) =>
         yield* projectionOf(ctx.orchestrator, threadId),
       );
       const now = DateTime.toEpochMillis(yield* DateTime.now);
-      const command = limitRecoveryCommand(shell, autoResume, now);
+      const command = limitRecoveryCommand(shell, autoResume, now, snooze);
       assert.isNotNull(command);
       return command.type === "thread.metadata.update"
         ? { ...command, automaticLimitRecovery: true as const }
@@ -350,6 +350,8 @@ describe("Spec: Stuck Work Cards", () => {
         }),
       ),
       Story.cards(([card]) => assert.match(card!.title, /^Paused by a usage limit/)),
+      recoverFromLimit(child, true, true),
+      Story.projection(child, ({ thread }) => assert.isNotNull(thread.snoozedUntil)),
       Story.switchProvider("codex", false),
       Story.advance("2 minutes"),
       Story.cards((cards) => {

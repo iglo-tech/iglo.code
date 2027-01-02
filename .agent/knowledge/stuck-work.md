@@ -21,7 +21,7 @@ Checked on 2027-01-02. The code starts in `orchestration-v2/stuckWork.ts` (limit
 - Any newer run in the thread ends the incident and closes its card. Answering a card for work that moved on does nothing.
 - On a card about the thread's latest run, `dismissed` means the owner gave up, and the server then settles the thread. So the server must not dismiss a card for anything temporary, such as a snooze. Automatic settling waits for the owner.
 - A parent that reads a stuck task has not read its result. Acknowledging it then would swallow the result after a retry.
-- Limit recovery never resumes a thread whose provider is turned off, yet keeps it armed. Check the provider before a card promises that work continues by itself.
+- Limit recovery never resumes a thread whose provider is turned off, yet keeps it armed. Check the provider before a card promises that work continues by itself. Recovery may also snooze the thread until the reset, which is not the owner asking to wait.
 - A linked machine posts the card itself, because only it can retry. The parent machine posts only "No answer from …".
 
 ## Testing with a real hang

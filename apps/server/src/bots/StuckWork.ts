@@ -277,22 +277,28 @@ const make = Effect.fn("StuckWork.make")(function* () {
     if (task === undefined) return Effect.void;
     const key = standstillNoticeKey(task.taskId, run.id);
     const label = reportLabel(thread.title);
-    return threads.dispatch({
-      type: "message.dispatch",
-      commandId: CommandId.make(`server:${key}`),
-      messageId: MessageId.make(`message:${key}`),
-      threadId: task.parentThreadId,
-      text: waitsForOwnerNotice(task.taskId),
-      notification: {
-        source: { kind: "delegated_task", taskIds: [task.taskId], childThreadId: thread.id },
-        outcome: "updated",
-        summary: `Delegated task${label === undefined ? "" : ` "${label}"`} waits for the owner`,
-      },
-      attachments: [],
-      dispatchMode: { type: "queue_after_active" },
-      createdBy: "agent",
-      creationSource: "server",
-    });
+    return threads
+      .dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`server:${key}`),
+        messageId: MessageId.make(`message:${key}`),
+        threadId: task.parentThreadId,
+        text: waitsForOwnerNotice(task.taskId),
+        notification: {
+          source: { kind: "delegated_task", taskIds: [task.taskId], childThreadId: thread.id },
+          outcome: "updated",
+          summary: `Delegated task${label === undefined ? "" : ` "${label}"`} waits for the owner`,
+        },
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      })
+      .pipe(
+        Effect.asVoid,
+        // A parent whose provider is off takes no message. The next check tries again.
+        Effect.catchTags({ ThreadManagementProviderInstanceDisabledError: () => Effect.void }),
+      );
   };
 
   /** When to look again, or nothing until the thread changes. */
@@ -337,8 +343,13 @@ const make = Effect.fn("StuckWork.make")(function* () {
     // A card already posted stays while the thread is snoozed or held: only its owner, or newer
     // work, ends it.
     if (incident.held) return undefined;
+    // Limit recovery snoozes until the reset by itself. Only the owner's own snooze means "later".
+    const snoozedByRecovery =
+      thread.limitRecovery?.runId === run.id && thread.limitRecovery.snooze === true;
     const snoozedUntil =
-      resumes || thread.snoozedUntil == null ? 0 : DateTime.toEpochMillis(thread.snoozedUntil);
+      resumes || snoozedByRecovery || thread.snoozedUntil == null
+        ? 0
+        : DateTime.toEpochMillis(thread.snoozedUntil);
     if (snoozedUntil > now) return snoozedUntil;
     const settledAt =
       DateTime.toEpochMillis(run.completedAt ?? run.requestedAt) + (resumes ? 0 : SETTLE_MS);
