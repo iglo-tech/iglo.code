@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { DEFAULT_SERVER_SETTINGS, type VoiceAudioChoice } from "@t3tools/contracts/settings";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   FORK_SERVER_DEFAULTS_STEPS,
@@ -10,10 +10,16 @@ import {
 import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { assert, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as FleetSettings from "./FleetSettings.ts";
@@ -344,4 +350,62 @@ it.effect("uses the fleet snapshot, protects credentials and rejects unconfirmed
       assert.strictEqual((yield* service.getSettings).clientPreferences?.language, "pl");
     }).pipe(Effect.provide(makeServerSettingsLayer(baseDir, { fleet })));
   }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("shares one voice choice between linked environments", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const stored: Record<string, unknown> = {};
+    let version = 0;
+    const fleet = HttpClient.make((request) =>
+      Effect.sync(() => {
+        const body =
+          request.body._tag === "Uint8Array"
+            ? JSON.parse(new TextDecoder().decode(request.body.body))
+            : {};
+        for (const [key, value] of Object.entries(body.values ?? {})) {
+          if (body.operation === "import" && Object.hasOwn(stored, key)) continue;
+          stored[key] = value;
+          version += 1;
+        }
+        return HttpClientResponse.fromWeb(request, Response.json({ version, values: stored }));
+      }),
+    );
+    const startEnvironment = Effect.gen(function* () {
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "iglo-fleet-" });
+      yield* fs.writeFileString(
+        path.join(baseDir, "fleet.json"),
+        JSON.stringify({ url: "https://config.example.ts.net", token: "a".repeat(32) }),
+      );
+      const context = yield* Layer.build(makeServerSettingsLayer(baseDir, { fleet }));
+      const service = Context.get(context, ServerSettingsModule.ServerSettingsService);
+      yield* service.start;
+      return service;
+    });
+    // Each server also reports its own file writes, so wait for the choice itself.
+    const receives = (
+      service: ServerSettingsModule.ServerSettingsService["Service"],
+      choice: VoiceAudioChoice,
+    ) =>
+      Effect.gen(function* () {
+        const received = yield* service.streamChanges.pipe(
+          Stream.filter((settings) =>
+            Equal.equals(settings.clientPreferences?.voiceAudioChoice, choice),
+          ),
+          Stream.runHead,
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* TestClock.adjust("5 seconds");
+        assert.isTrue(Option.isSome(yield* Fiber.join(received)));
+      });
+
+    const first = yield* startEnvironment;
+    const second = yield* startEnvironment;
+    const picked = { id: "grant", destination: { kind: "device" as const } };
+    yield* first.updateSettings({ clientPreferences: { voiceAudioChoice: picked } });
+    yield* receives(second, picked);
+    yield* second.updateSettings({ clientPreferences: { voiceAudioChoice: "off" } });
+    yield* receives(first, "off");
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

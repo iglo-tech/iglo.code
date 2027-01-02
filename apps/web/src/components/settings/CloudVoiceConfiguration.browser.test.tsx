@@ -4,6 +4,7 @@ import {
   DEFAULT_READ_ALOUD_SETTINGS,
   EMPTY_SPEECH_SYNTHESIS_CATALOG,
 } from "@t3tools/contracts/readAloud";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -11,7 +12,11 @@ import { render } from "../../../test/render";
 import "~/index.css";
 import { chooseAudioDestination } from "../../speech/voiceConsent";
 import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
-import { getClientSettings, updateClientSettings } from "../../hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  updateClientSettings,
+} from "../../hooks/useSettings";
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
 
@@ -91,6 +96,7 @@ async function withVoicePanel(
 }
 
 it("cancelling a provider's setup keeps the current destination and writes nothing", async () => {
+  __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
   chooseAudioDestination({ kind: "environment", environmentId: id });
   const writes: unknown[] = [];
   await withVoicePanel(
@@ -118,6 +124,7 @@ it("cancelling a provider's setup keeps the current destination and writes nothi
 });
 
 it("enables the chosen provider only after a successful setup", async () => {
+  __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
   chooseAudioDestination({ kind: "environment", environmentId: id });
   const writes: unknown[] = [];
   let rejectNextWrite = true;
@@ -157,6 +164,7 @@ it("enables the chosen provider only after a successful setup", async () => {
 });
 
 it("uses a provider's saved key without writing it, and turns dictation off", async () => {
+  __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
   chooseAudioDestination({ kind: "environment", environmentId: id });
   await withVoicePanel(
     (url) =>
@@ -180,6 +188,7 @@ it("uses a provider's saved key without writing it, and turns dictation off", as
 });
 
 it("finishes an OpenRouter sign-in with a pasted code", async () => {
+  __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
   chooseAudioDestination({ kind: "environment", environmentId: id });
   const codes: unknown[] = [];
   using _tab = vi

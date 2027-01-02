@@ -85,6 +85,7 @@ import {
 } from "~/components/chat/preparingComposerImages";
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
+import { chooseAudioDestination } from "~/speech/voiceConsent";
 import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
 import {
   CLAUDE_PROVIDER,
@@ -631,6 +632,32 @@ it("a file picked after the phone composer collapses still attaches", async () =
 
   await expect.element(page.getByRole("img", { name: "picked.png" })).toBeVisible();
 });
+
+it.each(["new", "existing"] as const)(
+  "a phone shows the mic in a %s thread before any voice choice, and hides it once turned off",
+  async (kind) => {
+    const thread = threadWithHistory("thread-phone-mic", 1);
+    using _environment = installFakeEnvironment([thread]);
+    await page.viewport(360, 800);
+    const draftId = DraftId.make("draft-phone-mic");
+    useComposerDraftStore
+      .getState()
+      .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId);
+    await using _app = await openApp(
+      kind === "new" ? `/draft/${draftId}` : `/${ENVIRONMENT_ID}/${thread.id}`,
+    );
+    const mic = page.getByRole("button", { name: "Start voice input" });
+    await mic.click();
+    await expect
+      .element(page.getByRole("dialog", { name: "Where should your speech be transcribed?" }))
+      .toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(mic).toBeVisible();
+
+    await act(() => chooseAudioDestination(null));
+    await expect.element(mic).not.toBeInTheDocument();
+  },
+);
 
 it("a stashed prompt ending in a file chip restores with the chip", async () => {
   using _environment = installFakeEnvironment([]);

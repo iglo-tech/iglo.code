@@ -27,11 +27,15 @@ import { useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { VoiceDestinationPicker } from "./VoiceDestinationPicker";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup } from "../ui/wizard";
 
 export const VoiceInputSetup = memo(function VoiceInputSetup(props: {
   environmentId: EnvironmentId | null;
   open: boolean;
+  /** Asks which machine transcribes instead of setting up a model. */
+  choosing?: boolean;
+  onChooseDestination?(environmentId: EnvironmentId): void;
   step: number;
   status: EnvironmentSpeechStatus | null;
   model: EnvironmentSpeechModel | null;
@@ -99,6 +103,19 @@ export const VoiceInputSetup = memo(function VoiceInputSetup(props: {
     props.onOpenChange(false);
     void navigate({ to: "/settings/voice", hash });
   };
+
+  if (props.choosing && props.onChooseDestination) {
+    return (
+      <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+        <WizardPopup>
+          <VoiceDestinationPicker
+            onChoose={props.onChooseDestination}
+            onClose={() => props.onOpenChange(false)}
+          />
+        </WizardPopup>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>

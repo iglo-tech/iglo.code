@@ -287,7 +287,6 @@ export function BotComposer({
     presented: true,
     allowDraftEdits: true,
     readsActivity: false,
-    offerSetup: false,
     inlineSetup: true,
     readDraft: () => ({
       text: promptRef.current,
@@ -772,6 +771,8 @@ export function BotComposer({
                     <VoiceInputSetup
                       environmentId={speechInput.transcriptionEnvironmentId}
                       open={speechInput.setup.open}
+                      choosing={speechInput.setup.choosing}
+                      onChooseDestination={(id) => void speechInput.setup.chooseDestination(id)}
                       step={speechInput.setup.step}
                       status={speechInput.status}
                       model={speechInput.setup.model}

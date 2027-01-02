@@ -36,6 +36,13 @@ current when an authorized change replaces a decision.
   at once and wraps the resume in a follow-up task, so its test expectations differ here
   (`UsageLimitRecoveryWorker.test.ts`, `TaskCancelUsageLimit.integration.test.ts`, and the
   unarchive story in `ThreadLifecycle.story.ts`, where an archived thread never resumes).
+- **Voice choices are shared, not per device.** Upstream keeps the transcription destination, raw audio and cleanup
+  consent in each browser's localStorage. Here they are client preferences (`voiceAudioChoice`, `voiceRawAudio`,
+  `voiceCleanupGrant`) that sync through the server and Fleet, so one consent covers every client.
+  `legacyVoiceChoices.ts` imports an old browser choice only when none is shared. Upstream also hides the
+  composer mic until Settings has a destination (`offerSetup: false`) and uses the local host without asking.
+  The fork's thread, new-thread and bot composers show it, and the first press anywhere opens
+  `VoiceDestinationPicker`. The collapsed phone composer has a mic too. An unreachable, unlinked or unsupported destination explains itself and never falls back.
 - **No `WatchWorker`.** Upstream's `process/WatchWorker.ts` and `watch.raw.cjs` work around a Windows
   stall. The fork ships no Windows build and leaves them out.
 - **Workflow usage limits.** Only a step's open wait may resume its limited turn, including

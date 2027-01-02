@@ -32,7 +32,6 @@ import {
   type SpeechCustomWords,
   type SpeechModelUnloadTimeout,
 } from "@t3tools/contracts/speech";
-import * as Option from "effect/Option";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { resolveSpeechPostProcessingModelSelection } from "@t3tools/shared/serverSettings";
 import {
@@ -79,6 +78,7 @@ import {
 import { preferredSpeechLanguages } from "../../speech/preferredSpeechLanguages";
 import {
   chooseAudioDestination,
+  chooseRawAudio,
   chooseTranscriptCleanup,
   useCleanupGrant,
   useRawAudioChoice,
@@ -94,7 +94,7 @@ import {
   useEnvironmentProvidersIgnoringCheckedAt,
   useEnvironments,
 } from "../../state/environments";
-import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
+import { useEnvironmentScope } from "../../state/session";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import {
   useEnvironmentSpeechInput,
@@ -1381,7 +1381,7 @@ function TranscriptionTest(props: {
                 onSkipPostProcessing={() => speech.skipPostProcessing()}
               />
             )}
-            {speech.available && !speech.destinationDisconnected ? (
+            {speech.available && !speech.destinationUnavailable ? (
               speech.state.phase === "idle" ? (
                 <Button
                   size="sm"
@@ -1472,7 +1472,7 @@ function TranscriptionTest(props: {
 
 export function VoiceSettingsPanel() {
   const subsection = useSettingsSubsection();
-  const [rawAudio, setRawAudio] = useRawAudioChoice();
+  const rawAudio = useRawAudioChoice();
   const messages = useMessages();
   const setting = useSearchableSetting();
   const gt = useGT();
@@ -1497,13 +1497,7 @@ export function VoiceSettingsPanel() {
   } | null>(null);
   const { environments } = useEnvironments();
   const [microphones, setMicrophones] = useState<BrowserMicrophone[]>([]);
-  // Before the first mic press picks it, the same-machine environment is what dictation will use.
-  const localDefaultPrepared = Option.getOrNull(
-    usePreparedConnection(destination.localDefaultEnvironmentId ?? null),
-  );
-  const prepared = destination.cloudProvider
-    ? null
-    : (destination.prepared ?? localDefaultPrepared);
+  const prepared = destination.cloudProvider ? null : destination.prepared;
   const catalog = useVoiceModels(
     prepared,
     destination.cloudProvider ? null : destination.environmentId,
@@ -1578,9 +1572,6 @@ export function VoiceSettingsPanel() {
     !destination.cloudProvider &&
     chosenEnvironment?.serverConfig != null &&
     chosenEnvironment.serverConfig.environment.capabilities.voiceTranscription !== true;
-  const localDefaultEnvironment = environments.find(
-    (environment) => environment.environmentId === destination.localDefaultEnvironmentId,
-  );
   const model = prepared && modelStatus?.supported ? modelStatus : null;
   const advancedTargetIds = [
     "voice-input",
@@ -1636,9 +1627,7 @@ export function VoiceSettingsPanel() {
           description={
             destination.environmentId && chosenUnsupported
               ? gt`${{ label: chosenEnvironment.label }} can’t transcribe audio locally. Choose another destination.`
-              : destinationValue === UNSET && localDefaultEnvironment
-                ? gt`Your first dictation uses ${{ label: localDefaultEnvironment.label }}, so audio stays on this computer.`
-                : gt`Where your speech is turned into text.`
+              : gt`Where your speech is turned into text, on all your devices.`
           }
           control={
             <div className="flex w-full min-w-0 items-center gap-1.5 @min-[32rem]/settings-row:w-auto">
@@ -1676,8 +1665,7 @@ export function VoiceSettingsPanel() {
                         <LaptopIcon aria-hidden className="size-4" />
                       ) : destination.cloudProvider ? (
                         <CloudSpeechLogo provider={destination.cloudProvider} />
-                      ) : destination.environmentId ||
-                        (destinationValue === UNSET && localDefaultEnvironment) ? (
+                      ) : destination.environmentId ? (
                         <MonitorIcon aria-hidden className="size-4" />
                       ) : (
                         <MicOffIcon aria-hidden className="size-4" />
@@ -1696,8 +1684,6 @@ export function VoiceSettingsPanel() {
                           </T>
                         ) : destination.environmentId ? (
                           (chosenEnvironment?.label ?? gt`Chosen environment (unavailable)`)
-                        ) : destinationValue === UNSET && localDefaultEnvironment ? (
-                          localDefaultEnvironment.label
                         ) : destination.offerFirstRunSetup ? (
                           gt`Not set`
                         ) : (
@@ -1910,7 +1896,7 @@ export function VoiceSettingsPanel() {
             <Switch
               aria-label={gt`Raw audio`}
               checked={rawAudio === true}
-              onCheckedChange={setRawAudio}
+              onCheckedChange={chooseRawAudio}
             />
           }
         />
