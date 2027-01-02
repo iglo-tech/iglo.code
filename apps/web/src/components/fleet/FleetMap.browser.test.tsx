@@ -1,5 +1,10 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { HostHealthSnapshot } from "@t3tools/contracts/hostHealth";
+import {
+  type LocalJob,
+  LocalJobId,
+  type LocalJobQueueSnapshot,
+} from "@t3tools/contracts/localJobs";
 import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -77,13 +82,70 @@ const snapshot: HostHealthSnapshot = {
   alerts: [],
 };
 
+/** "wh-02" is an older server, which sends no agent count. */
+const workingAgents: Record<string, number> = { "wh-01": 3, macbook: 0, "mac-mini": 1 };
+const job = (index: number, status: LocalJob["status"]): LocalJob => ({
+  id: LocalJobId.make(`job-${index}`),
+  command: "vp test",
+  label: null,
+  cwd: "/",
+  priority: "interactive",
+  profile: "medium",
+  status,
+  endReason: null,
+  threadId: null,
+  projectId: null,
+  queuePosition: null,
+  promoted: false,
+  memoryLimitBytes: 4_000_000_000,
+  cpuLimitPercent: 200,
+  timeoutMinutes: 60,
+  exitCode: null,
+  signal: null,
+  logBytes: 0,
+  createdAt: "2026-11-28T00:00:00.000Z",
+  startedAt: null,
+  endedAt: null,
+});
+const jobs = (running: number, queued: number): LocalJobQueueSnapshot => ({
+  enforcement: "count",
+  paused: false,
+  maxConcurrentJobs: 12,
+  memoryBudgetBytes: 24_000_000_000,
+  memoryReservedBytes: running * 4_000_000_000,
+  cpuBudgetPercent: 800,
+  cpuReservedPercent: running * 200,
+  memoryGuard: { limitPercent: 90, usedPercent: 40, tripped: false },
+  running: Array.from({ length: running }, (_, index) => job(index, "running")),
+  queued: Array.from({ length: queued }, (_, index) => job(running + index, "queued")),
+  recent: [],
+});
+
 vi.mock(import("./useHostHealth"), async (original) => ({
   ...(await original()),
+  useLocalJobs: (host: FleetHost | null) => ({
+    data: host?.label === "wh-01" ? jobs(2, 345) : host?.label === "macbook" ? jobs(0, 0) : null,
+    dataUpdatedAt: 0,
+    error: null,
+    failure: null,
+    isSchemaError: false,
+    isPending: false,
+    isSuccess: true,
+    refresh: () => {},
+  }),
   useFleetNetwork: () => network,
   useHostHealthSnapshot: (host: FleetHost | null) => ({
     stale: false,
     problem: null,
-    data: host?.availability === "live" ? snapshot : null,
+    data:
+      host?.availability === "live"
+        ? {
+            ...snapshot,
+            ...(workingAgents[host.label] === undefined
+              ? {}
+              : { workingAgents: workingAgents[host.label] }),
+          }
+        : null,
     dataUpdatedAt: 0,
     error: null,
     failure: null,
@@ -118,5 +180,18 @@ describe("FleetMap", () => {
     expect(screen.getByText("1 link issue").elements()).toHaveLength(2);
     await expect.element(screen.getByText("Offline", { exact: true })).toBeVisible();
     expect(screen.getByText("5", { exact: true }).elements()).toHaveLength(4);
+  });
+
+  it("counts working agents and queue jobs, without limits or a guess for older servers", async () => {
+    await using screen = await render(<FleetMap hosts={hosts} onOpen={() => {}} />);
+    await expect.element(screen.getByText("3 agents working")).toBeVisible();
+    const card = (name: string) =>
+      screen.getByRole("button", { name: new RegExp(`^${name}`) }).element().textContent;
+    expect(card("wh-01")).toContain("Job queue: 2 working · 345 waiting");
+    expect(card("wh-01")).not.toMatch(/GB|\/ ?12/);
+    expect(card("macbook")).toContain("0 agents working");
+    expect(card("macbook")).toContain("Job queue: empty");
+    expect(card("mac-mini")).toContain("1 agent working");
+    expect(card("wh-02")).not.toMatch(/agents? working/);
   });
 });

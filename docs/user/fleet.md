@@ -6,6 +6,9 @@ signing in to each one. Open it from the sidebar or the command palette.
 ## What it shows
 
 Each machine gets a card with CPU, memory, disk, network, load, uptime, and its hottest sensor.
+It also shows how many agents are working on the machine right now, across all its projects and
+including subagents, and how many jobs in its queue are working or waiting. Agents that wait for
+you, a usage limit or another agent are not counted. The queue has no maximum length.
 Select a card for its details: host information, current values, every mounted disk, sensors
 grouped by chip, and charts of the last hour, day, week, or month.
 

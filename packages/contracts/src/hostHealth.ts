@@ -130,6 +130,8 @@ export const HostHealthSnapshot = Schema.Struct({
   sensors: Schema.Array(HostSensorReading),
   alerts: Schema.Array(HostHealthAlert),
   coolerControl: Schema.optionalKey(CoolerControlStatus),
+  /** Agent threads working on this machine now; absent from older servers. */
+  workingAgents: Schema.optionalKey(NonNegativeInt),
 });
 export type HostHealthSnapshot = typeof HostHealthSnapshot.Type;
 

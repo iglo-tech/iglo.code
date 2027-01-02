@@ -25,7 +25,7 @@ import { Switch } from "../ui/switch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { FleetHost } from "./fleetHosts";
 import { HealthCard } from "./HealthCard";
-import { HEALTH_TONES, usageFillClass } from "./healthTones";
+import { HEALTH_TONES } from "./healthTones";
 import { formatPercent } from "./hostHealthFormat";
 import { useLocalJobLog, useLocalJobs } from "./useHostHealth";
 
@@ -48,21 +48,15 @@ export function LocalJobsLine({ host }: { readonly host: FleetHost }) {
   const gt = useGT();
   const jobs = useLocalJobs(host).data;
   if (jobs === null) return null;
-  const memory =
-    jobs.memoryBudgetBytes === null
-      ? null
-      : `${formatBytes(jobs.memoryReservedBytes)} / ${formatBytes(jobs.memoryBudgetBytes)}`;
+  const working = jobs.running.length;
+  const waiting = jobs.queued.length;
   return (
-    <p className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
-      <ListOrderedIcon className="size-3 shrink-0" />
+    <p className="flex min-w-0 items-center gap-1.5 text-2xs tabular-nums text-muted-foreground">
+      <ListOrderedIcon aria-hidden className="size-3 shrink-0" />
       <span className="truncate">
-        {[
-          gt`Jobs ${{ running: jobs.running.length }}/${{ max: jobs.maxConcurrentJobs }} running`,
-          jobs.queued.length === 0 ? null : gt`${{ count: jobs.queued.length }} waiting`,
-          memory,
-        ]
-          .filter((part) => part !== null)
-          .join(" · ")}
+        {working + waiting === 0
+          ? gt`Job queue: empty`
+          : gt`Job queue: ${{ working }} working · ${{ waiting }} waiting`}
       </span>
       {jobs.paused ? (
         <Badge variant="warning" size="sm">
@@ -107,7 +101,16 @@ export function LocalJobsCard({ host }: { readonly host: FleetHost }) {
           </span>
         }
       />
-      <QueueMeters jobs={jobs} />
+      <HealthCard.Stats>
+        <HealthCard.Stat
+          label={gt({ context: "job status" })`Working`}
+          value={jobs.running.length}
+        />
+        <HealthCard.Stat
+          label={gt({ context: "job status" })`Waiting`}
+          value={jobs.queued.length}
+        />
+      </HealthCard.Stats>
       {jobs.memoryGuard.tripped ? (
         <p className="text-xs text-warning-foreground">
           {gt`Holding the queue: memory use ${{ used: formatPercent(jobs.memoryGuard.usedPercent) }} is above the ${{ limit: `${jobs.memoryGuard.limitPercent ?? 0}%` }} guard.`}
@@ -115,7 +118,7 @@ export function LocalJobsCard({ host }: { readonly host: FleetHost }) {
       ) : null}
       {direct ? <QueueControls host={host} jobs={jobs} /> : null}
       <JobSection
-        title={gt`Running`}
+        title={gt({ context: "job status" })`Working`}
         empty={gt`No job is running.`}
         jobs={jobs.running}
         host={host}
@@ -123,7 +126,7 @@ export function LocalJobsCard({ host }: { readonly host: FleetHost }) {
         onToggleLog={setOpenLog}
       />
       <JobSection
-        title={gt`Waiting`}
+        title={gt({ context: "job status" })`Waiting`}
         empty={gt`Nothing is waiting.`}
         jobs={jobs.queued}
         host={host}
@@ -141,40 +144,6 @@ export function LocalJobsCard({ host }: { readonly host: FleetHost }) {
         />
       )}
     </HealthCard.Root>
-  );
-}
-
-function QueueMeters({ jobs }: { readonly jobs: LocalJobQueueSnapshot }) {
-  const gt = useGT();
-  const slots = (jobs.running.length / jobs.maxConcurrentJobs) * 100;
-  return (
-    <div className="flex flex-col gap-2.5">
-      <HealthCard.Meter
-        label={gt`Slots`}
-        percent={slots}
-        value={`${jobs.running.length} / ${jobs.maxConcurrentJobs}`}
-        fillClassName={usageFillClass(slots, "bg-violet-500")}
-        trackClassName={HEALTH_TONES.load.track}
-      />
-      {jobs.memoryBudgetBytes === null ? null : (
-        <HealthCard.Meter
-          label={gt`Memory reserved`}
-          percent={(jobs.memoryReservedBytes / Math.max(1, jobs.memoryBudgetBytes)) * 100}
-          value={`${formatBytes(jobs.memoryReservedBytes)} / ${formatBytes(jobs.memoryBudgetBytes)}`}
-          fillClassName={HEALTH_TONES.memory.swatch}
-          trackClassName={HEALTH_TONES.memory.track}
-        />
-      )}
-      {jobs.cpuBudgetPercent === null ? null : (
-        <HealthCard.Meter
-          label={gt`CPU reserved`}
-          percent={(jobs.cpuReservedPercent / Math.max(1, jobs.cpuBudgetPercent)) * 100}
-          value={gt`${{ reserved: formatCpuCores(jobs.cpuReservedPercent) }} / ${{ budget: formatCpuCores(jobs.cpuBudgetPercent) }} CPU`}
-          fillClassName={HEALTH_TONES.cpu.swatch}
-          trackClassName={HEALTH_TONES.cpu.track}
-        />
-      )}
-    </div>
   );
 }
 
@@ -512,7 +481,7 @@ function JobStatusBadge({ job }: { readonly job: LocalJob }) {
     case "running":
       return (
         <Badge variant="info" size="sm">
-          <T context="job status">Running</T>
+          <T context="job status">Working</T>
         </Badge>
       );
     case "succeeded":
