@@ -2539,7 +2539,7 @@ describe("CursorAdapter", () => {
         const { thread } = yield* openCursorHarness({
           model: "composer-2",
           cwd: workspace,
-          environment: { CURSOR_API_KEY: "synthetic-cursor-api-key" },
+          environment: { CURSOR_API_KEY: liveApiKey(home) },
           runtimePolicy: { runtimeMode },
           open: (openInput) => {
             // No sandbox choice: skips the prewarm store and needs no sandbox support.
@@ -2577,7 +2577,7 @@ describe("CursorAdapter", () => {
         threadId,
         model: "composer-2",
         cwd: home,
-        environment: { CURSOR_API_KEY: "synthetic-cursor-api-key" },
+        environment: { CURSOR_API_KEY: liveApiKey(home) },
         open: (openInput) =>
           runner
             .open({
@@ -2640,7 +2640,7 @@ describe("CursorAdapter", () => {
         threadId,
         model: "composer-2",
         cwd: home,
-        environment: { CURSOR_API_KEY: "synthetic-cursor-api-key" },
+        environment: { CURSOR_API_KEY: liveApiKey(home) },
         open: (openInput) =>
           runner
             .open({
@@ -4049,9 +4049,12 @@ describe("CursorAdapter", () => {
   );
 });
 
+// The SDK reconnects an ended run for a while, so the next test's backend has to tell it from its own.
+const liveApiKey = (home: string) => `synthetic-cursor-api-key-${home}`;
+
 const liveAgentOptions = (model: string, cwd: string, threadId: string, runtimeMode: RuntimeMode) =>
   makeCursorAgentOptions({
-    apiKey: "synthetic-cursor-api-key",
+    apiKey: liveApiKey(cwd),
     modelSelection: { instanceId: CURSOR_INSTANCE, model },
     runtimePolicy: { runtimeMode, interactionMode: "default", cwd },
     threadId: ThreadId.make(threadId),
@@ -4062,7 +4065,7 @@ const liveCursorEnv = Effect.fn("CursorTest.liveEnv")(function* (prefix: string)
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const home = yield* fileSystem.makeTempDirectoryScoped({ prefix });
-  const backend = yield* fakeCursorBackend;
+  const backend = yield* fakeCursorBackend(home);
   yield* Effect.acquireRelease(
     Effect.sync(() => {
       for (const [k, v] of Object.entries({
@@ -4129,7 +4132,7 @@ const runCursorTaskTurn = Effect.fn("CursorTest.runTaskTurn")(function* (
 });
 
 // Loopback stand-in for Cursor's backend: asks the SDK runtime for its RequestContext over RunSSE.
-const fakeCursorBackend = Effect.gen(function* () {
+const fakeCursorBackend = Effect.fn("CursorTest.fakeBackend")(function* (home: string) {
   const requestContext = yield* Deferred.make<Buffer>();
   const requestContextExec = protoField(
     2,
@@ -4162,10 +4165,21 @@ const fakeCursorBackend = Effect.gen(function* () {
     const chunks: Array<Buffer> = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
+      if (
+        /\/(RunSSE|BidiAppend)$/.test(request.url ?? "") &&
+        request.headers.authorization !== `Bearer ${liveApiKey(home)}`
+      ) {
+        response.statusCode = 401;
+        response.end();
+        return;
+      }
       switch (request.url) {
         case "/auth/exchange_user_api_key":
           response.setHeader("content-type", "application/json");
-          response.end(JSON.stringify({ accessToken: "synthetic-access-token" }));
+          // The API key doubles as the access token, so every request names its test.
+          response.end(
+            JSON.stringify({ accessToken: request.headers.authorization?.replace("Bearer ", "") }),
+          );
           return;
         case "/aiserver.v1.AiService/AvailableModels":
           response.setHeader("content-type", "application/proto");
