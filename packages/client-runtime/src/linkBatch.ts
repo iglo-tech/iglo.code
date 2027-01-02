@@ -183,20 +183,22 @@ export const linkFailure = (failure: unknown): LinkAttemptOutcome & { readonly k
   return { kind: "failed", failure: "other", detail: null };
 };
 
-type LinkMachine = (
+export type LinkMachine = (
   input: PeerLinkCreateInput,
 ) => Promise<Result.Result<Pick<PeerLinkCreateResult, "reciprocal">, unknown>>;
 
 type BatchMachine = Pick<LinkableMachine, "environmentId" | "label" | "urls">;
 
-type MintPairingCode = (environmentId: EnvironmentId) => Promise<Result.Result<string, unknown>>;
+export type MintPairingCode = (
+  environmentId: EnvironmentId,
+) => Promise<Result.Result<string, unknown>>;
 
 /**
  * One link to `machine`: a one-use code minted there with the client's session, handed to
  * `link` with the addresses the client has for it. The code stays in this call. The linking
  * server links back itself: `reciprocal` is what came of that, and never changes how the link went.
  */
-async function linkWithMintedCode(input: {
+export async function linkWithMintedCode(input: {
   readonly machine: BatchMachine;
   readonly mint: MintPairingCode;
   readonly link: LinkMachine;

@@ -1124,12 +1124,13 @@ export const layer = Layer.effect(
             const source =
               Result.isSuccess(reread) && reread.success !== null ? reread.success : task;
             const runCommandIds = directRunCommandIds(source, DateTime.makeUnsafe(startedAtIso));
+            const keepIntervalSlot = keepCadence || !isSameSchedule(task.schedule, source.schedule);
             yield* sql`
               UPDATE scheduled_tasks
               SET last_run_status = 'failed',
                   last_run_error = ${message},
                   thread_id = ${recoveredThread(runCommandIds)},
-                  next_run_at = ${nextRunAfterRun({ ...source, lastRunAt: startedAtIso }, now, keepCadence ? source.nextRunAt : null)},
+                  next_run_at = ${nextRunAfterRun({ ...source, lastRunAt: startedAtIso }, now, keepIntervalSlot ? source.nextRunAt : null)},
                   updated_at = ${iso(now)},
                   run_count = run_count + ${persistedWebhook ? 0 : 1}
               WHERE task_id = ${task.id} AND last_run_status = 'running' AND last_run_at = ${startedAtIso}
@@ -1614,6 +1615,7 @@ export const layer = Layer.effect(
         const startedAt = yield* localNow;
         const startedAtIso = iso(startedAt);
         let persistedWebhook = false;
+        let dispatchedTask = task;
         const run = Effect.gen(function* () {
           // The in-memory snapshot may be stale: re-read before touching run
           // state. The task may have been deleted, paused, or postponed since
@@ -1910,6 +1912,7 @@ export const layer = Layer.effect(
             };
           }
           persistedWebhook = running.persistedWebhook;
+          dispatchedTask = active;
           // A clock step can give two runs the same timestamp. The new run now owns the row.
           failedReleases.delete(releaseKey(active.id, startedAtIso));
           startupRetries.delete(active.id);
@@ -2136,7 +2139,7 @@ export const layer = Layer.effect(
             (trigger === "scheduled" || persistedWebhook) && Cause.hasInterruptsOnly(cause)
               ? Effect.void
               : releaseStuckRun(
-                  task,
+                  dispatchedTask,
                   startedAtIso,
                   errorMessage(cause),
                   trigger === "scheduled",

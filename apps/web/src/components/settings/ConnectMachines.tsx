@@ -79,6 +79,7 @@ export function ConnectMachinesDialog({
   environmentId,
   open,
   onOpenChange,
+  onLinked,
   preset,
   presetOnly = false,
   expectedEnvironmentId,
@@ -86,6 +87,8 @@ export function ConnectMachinesDialog({
   readonly environmentId: EnvironmentId;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** Runs once a batch linked every machine it was given. */
+  readonly onLinked?: () => void;
   /** Machines picked before the dialog opened. Those a batch cannot link stay unticked. */
   readonly preset?: ReadonlyArray<EnvironmentId>;
   /** Lists only the `preset` machines: they were picked for this link, not as a suggestion. */
@@ -262,6 +265,7 @@ export function ConnectMachinesDialog({
       }
       return next;
     });
+    if (failed.size === 0) onLinked?.();
   };
   const submit = async () => {
     if (inFlight.current || (chosen.length === 0 && !pasted)) return;

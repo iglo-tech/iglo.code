@@ -221,6 +221,7 @@ it.effect.each([
         maxHeight: 800,
         quality: 70,
         canOperate,
+        sessionId: expect.any(String),
       },
     ]);
   }),
@@ -680,6 +681,7 @@ it.effect("pauses, resumes and resizes frame streaming over the wire for read-on
         quality: 70,
         canOperate: false,
         paused: true,
+        sessionId: expect.any(String),
       },
     ]);
 

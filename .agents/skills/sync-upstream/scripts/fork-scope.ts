@@ -69,6 +69,7 @@ export const REMOVED_PATHS = [
   ".github/actions",
   ".github/scripts/check-nightly-release.*",
   ".github/scripts/co-author-credit.*",
+  ".github/scripts/cli-patches.*",
   ".github/scripts/fork-archives.*",
   ".github/scripts/ghostty-binaries.*",
   ".github/scripts/mirror-play-apk.*",

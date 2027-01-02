@@ -178,6 +178,17 @@ export function threadTitleMatchesQuery(title: string, query: string): boolean {
   return words.every((word) => folded.includes(word));
 }
 
+export function isFoundUnderParent(thread: {
+  readonly [Key in "delegatedFrom" | "parentMoved" | "settledOverride"]?:
+    | EnvironmentThreadShell[Key]
+    | undefined;
+}): boolean {
+  return (
+    thread.delegatedFrom != null &&
+    (thread.parentMoved !== true || thread.settledOverride === "settled")
+  );
+}
+
 type MovableThread = Pick<EnvironmentThreadShell, "environmentId" | "id"> & {
   readonly handoff?: EnvironmentThreadShell["handoff"] | undefined;
   readonly movedFrom?: EnvironmentThreadShell["movedFrom"];
@@ -206,12 +217,15 @@ export function filterWithoutMovedCopies<T extends MovableThread>(
 /**
  * Filters a thread list to top-level searchable conversations: excludes archived
  * threads, subagents, remote delegates (`delegatedFrom`), side chats, workflow
- * steps, and departed handoff copies.
+ * steps, and departed handoff copies. An unsettled delegate whose parent moved away
+ * has no other place, so search finds it.
  */
 export function filterSearchableThreads<
   T extends MovableThread &
     Pick<EnvironmentThreadShell, "archivedAt" | "lineage"> & {
       readonly delegatedFrom?: EnvironmentThreadShell["delegatedFrom"] | undefined;
+      readonly parentMoved?: EnvironmentThreadShell["parentMoved"];
+      readonly settledOverride?: EnvironmentThreadShell["settledOverride"] | undefined;
     },
 >(threads: ReadonlyArray<T>, includeUnlisted = false): T[] {
   return filterWithoutMovedCopies(
@@ -219,7 +233,7 @@ export function filterSearchableThreads<
     (thread) =>
       includeUnlisted ||
       (thread.archivedAt === null &&
-        thread.delegatedFrom == null &&
+        !isFoundUnderParent(thread) &&
         isListedThreadLineage(thread.lineage)),
   );
 }

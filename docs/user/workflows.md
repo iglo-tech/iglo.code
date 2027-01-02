@@ -84,4 +84,4 @@ Keep the original server online and Workflows enabled. Unfinished runs are liste
 
 An `agent` step can target a project on a [linked environment](./remote-access.md#link-another-environment). The run stays on the server that started it.
 
-Failed code steps retry after 5, 20 and 80 minutes. Choose **Resume** to retry now or restart a failed agent step. Cancel permanently stops active turns and child runs.
+Failed code steps retry after 5, 20 and 80 minutes. If the server stops unexpectedly twice in a row, each time within two minutes of starting, every run in the middle of a step pauses. Choose **Resume** to retry now or restart a failed agent step. Cancel permanently stops active turns and child runs.

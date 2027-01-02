@@ -43,7 +43,7 @@ For version 8+, save the server's web URL including any subpath and a repository
 
 ## Start, clone, or publish a project
 
-Choose **Add Project** to select a host or paste a Git URL. **New project** initializes a repository under `~/.iglo.code/projects`. Enable **Settings → Threads → Clone into host folders** for `<host>/<owner>/<repo>` paths. For a local repo without a remote, **Git actions → Publish Repository** adds `origin` and pushes your commits.
+Choose **Add Project** to select a host or paste a Git URL. **New project** initializes a repository in the existing folder set in **Settings → Threads → Projects folder**, or under `~/.iglo.code/projects` when that is empty. Enable **Settings → Threads → Clone into host folders** for `<host>/<owner>/<repo>` paths. For a local repo without a remote, **Git actions → Publish Repository** adds `origin` and pushes your commits.
 
 ## Review turn changes
 

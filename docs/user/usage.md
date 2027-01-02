@@ -50,7 +50,7 @@ Delegated tasks have their own threads. Values a provider doesn't report stay em
 
 **Usage → Limits** pools subscription quotas per provider across connected environments and hubs (deduplicating the same account signed in on multiple machines).
 
-Use `/usage-limits` for the current model. Pure API keys rarely report quotas. Antigravity counts an account once across machines when it reports the email, and once per environment otherwise. Its limits need 1.5.22+. Grok Build reports limits only with the default API endpoint or an explicit `CURSOR_AUTH_TOKEN`. External OpenCode servers can't report limits. **Use reset** spends banked Codex or Claude reset credits where supported. Dimmed cards say since when a reading is stale.
+Use `/usage-limits` for the current model. Pure API keys rarely report quotas. Antigravity counts an account once across machines when it reports the email, and once per environment otherwise. Its limits need 1.5.22+. It hides Claude and GPT limits until you use some of them. To always see them, turn on **Other models** in the **…** menu next to Antigravity. Grok Build reports limits only with the default API endpoint or an explicit `CURSOR_AUTH_TOKEN`. External OpenCode servers can't report limits. **Use reset** spends banked Codex or Claude reset credits where supported. Dimmed cards say since when a reading is stale.
 
 Models whose limit is exhausted for longer than the grace window (60 minutes in **Settings → Threads → Usage limits**) are hidden from agents, blocked for new agent runs and marked **Limit reached** in the model picker until quota returns. To keep limits in view, turn on **Usage limits** in **Settings → Appearance → Thread details**.
 

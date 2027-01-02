@@ -268,6 +268,7 @@ export function buildSidebarProjectSnapshots(
       remoteEnvironmentLabels,
       pinned: group.pinned,
       archived: group.archived,
+      offline: group.offline,
     };
   });
 }

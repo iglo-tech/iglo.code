@@ -344,7 +344,7 @@ pnpmfileChecksum: sha256-G0L7+qfid3Wo9BlLIlMyF/+fqBnAnqHKSe0HlWAtlg8=
 
 patchedDependencies:
   '@base-ui/react@1.9.0': e830e9a15424f8f82054d6e1a60a297f7a2b855b7d9f9d2637e71327f33a552e
-  '@cursor/sdk@1.7.0': 331af8e9dc3819bb6cf86c7229ddf754ecca947de17361e0d3aaf59b913e00ab
+  '@cursor/sdk@1.7.0': 3035bdac6cb797c1c2a44af8c6f23ff17700f3b9dea79a6352f7f7a2279a9d17
   '@effect/platform-node-shared@4.2.2': 1b059357aa59f20e432bf938217e482ea8a060f259cfa167863a601402556ea6
   '@effect/vitest@4.2.0': ad2db0b4df808cf52800fb8320afbf7b7a008b16c9c5e3d19c97c489581b20c0
   '@ff-labs/fff-node@0.11.0': 93f62a76399b435a76588b2bef237db0a1e85880c1ac0d0759c416e9cc579252
@@ -411,7 +411,7 @@ importers:
         version: 1.2.7
       '@cursor/sdk':
         specifier: 1.7.0
-        version: 1.7.0(patch_hash=331af8e9dc3819bb6cf86c7229ddf754ecca947de17361e0d3aaf59b913e00ab)(zod@4.6.7)
+        version: 1.7.0(patch_hash=3035bdac6cb797c1c2a44af8c6f23ff17700f3b9dea79a6352f7f7a2279a9d17)(zod@4.6.7)
       '@effect/platform-node':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2(patch_hash=e1da98d4a21fddb18e560660e7d9cfb450961e1d793f208221c610750111f453))(redis@6.2.1)
@@ -1058,6 +1058,9 @@ importers:
       entities:
         specifier: 8.1.0
         version: 8.1.0
+      fontkitten:
+        specifier: 1.0.3
+        version: 1.0.3
       gt-i18n:
         specifier: 12.0.0
         version: 12.0.0(typescript@6.0.3)
@@ -1343,7 +1346,7 @@ importers:
     dependencies:
       '@cursor/sdk':
         specifier: 1.7.0
-        version: 1.7.0(patch_hash=331af8e9dc3819bb6cf86c7229ddf754ecca947de17361e0d3aaf59b913e00ab)(zod@4.6.7)
+        version: 1.7.0(patch_hash=3035bdac6cb797c1c2a44af8c6f23ff17700f3b9dea79a6352f7f7a2279a9d17)(zod@4.6.7)
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -2201,6 +2204,9 @@ importers:
 
   packages/terminal-ghostty:
     dependencies:
+      '@t3tools/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@t3tools/shared':
         specifier: workspace:*
         version: link:../shared
@@ -5971,6 +5977,10 @@ packages:
   flatted@3.4.4:
     resolution: {integrity: sha512-5+ybhBZANEJxaH3X5evAFatUxLfEHSr7n6kYJ+1Qd0mUqr4eu9gIf6GDbWHf8RJijHrjjO8G+la14SlL2SeS1Q==}
 
+  fontkitten@1.0.3:
+    resolution: {integrity: sha512-Wp1zXWPVUPBmfoa3Cqc9ctaKuzKAV6uLstRqlR56kSjplf5uAce+qeyYym7F+PHbGTk+tCEdkCW6RD7DX/gBZw==}
+    engines: {node: '>=20'}
+
   format@0.2.2:
     resolution: {integrity: sha512-wzsgA6WOq+09wrU1tsJ09udeR/YZRaeArL9e1wPbFg3GG2yDnC2ldKpxs4xunpFF9DgqCqOIra3bc1HWrJ37Ww==}
     engines: {node: '>=0.4.x'}
@@ -7621,6 +7631,9 @@ packages:
     resolution: {integrity: sha512-wMctrWD2HZZLuIlchlkE2dfXJh7J2KDI9Dwl+2abPYg0mswQHfOAyQW3jJg1pY5VfttSINZuKcXoB3FGypVklA==}
     engines: {node: '>=8'}
 
+  tiny-inflate@1.0.3:
+    resolution: {integrity: sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==}
+
   tinybench@6.2.5:
     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
     engines: {node: '>=20.0.0'}
@@ -8510,7 +8523,7 @@ snapshots:
   '@cursor/sdk-win32-x64@1.7.0':
     optional: true
 
-  '@cursor/sdk@1.7.0(patch_hash=331af8e9dc3819bb6cf86c7229ddf754ecca947de17361e0d3aaf59b913e00ab)(zod@4.6.7)':
+  '@cursor/sdk@1.7.0(patch_hash=3035bdac6cb797c1c2a44af8c6f23ff17700f3b9dea79a6352f7f7a2279a9d17)(zod@4.6.7)':
     dependencies:
       '@statsig/js-client': 3.31.0
       zod: 4.6.7
@@ -11301,6 +11314,10 @@ snapshots:
 
   flatted@3.4.4: {}
 
+  fontkitten@1.0.3:
+    dependencies:
+      tiny-inflate: 1.0.3
+
   format@0.2.2: {}
 
   formatly@0.12.3(@clack/prompts@1.9.0):
@@ -13609,6 +13626,8 @@ snapshots:
       iobuffer: 6.0.1
 
   timestring@6.0.0: {}
+
+  tiny-inflate@1.0.3: {}
 
   tinybench@6.2.5: {}
 

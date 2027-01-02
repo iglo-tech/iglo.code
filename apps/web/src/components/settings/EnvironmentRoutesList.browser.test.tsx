@@ -1,3 +1,4 @@
+import "~/index.css";
 import {
   BearerConnectionProfile,
   BearerConnectionTarget,
@@ -8,6 +9,7 @@ import {
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
 import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 
 vi.mock(import("~/state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -16,11 +18,12 @@ vi.mock(import("~/state/session"), async (importOriginal) => ({
 
 vi.mock(import("~/state/use-atom-command"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useAtomCommand: (() => async () => ({ _tag: "Success" })) as never,
+  useAtomCommand: vi.fn() as never,
 }));
 
 import { render } from "../../../test/render";
 import type { EnvironmentPresentation } from "~/state/environments";
+import { useAtomCommand } from "~/state/use-atom-command";
 import { EnvironmentRoutesList } from "./EnvironmentRoutesList";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
@@ -86,4 +89,52 @@ it("does not offer to remove the only route a found-automatically route depends 
   expect(
     screen.getByRole("button", { name: "Remove desk.example.com route" }).elements(),
   ).toHaveLength(0);
+});
+
+const FIRST = direct("first", "https://first.example.com/");
+const TAILNET = direct("tailnet", "https://desk.tail1234.ts.net/");
+const OTHER = direct("other", "https://desk.example.com/");
+
+it("does not drop a route onto the route that replaces its target under a stationary pointer", async () => {
+  const command = vi.fn(async () => ({ _tag: "Success" }));
+  vi.mocked(useAtomCommand).mockReturnValue(command as never);
+  await using screen = await render(routesList([FIRST, TAILNET, OTHER]));
+  const handle = screen.getByRole("button", { name: "Reorder first.example.com, position 1" });
+  const startDrag = async () => {
+    const node = handle.element();
+    const { x, y } = node.getBoundingClientRect();
+    const targetY = screen
+      .getByRole("button", { name: /Reorder .*position 2/ })
+      .element()
+      .getBoundingClientRect().y;
+    const pointer = (type: string, clientY: number) =>
+      node.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, isPrimary: true, clientX: x, clientY }),
+      );
+    pointer("pointerdown", y);
+    pointer("pointermove", y + 6);
+    await expect.element(handle).toHaveAttribute("aria-pressed", "true");
+    pointer("pointermove", targetY);
+    return () => pointer("pointerup", targetY);
+  };
+
+  const drop = await startDrag();
+  await expect.element(page.getByText(/moved over droppable area tailnet/)).toBeInTheDocument();
+  await screen.rerender(routesList([FIRST, OTHER]));
+  await expect.element(page.getByText(/moved over droppable area other/)).toBeInTheDocument();
+  drop();
+  await expect.element(handle).not.toHaveAttribute("aria-pressed", "true");
+  expect(command).not.toHaveBeenCalled();
+  await expect.element(handle).toBeVisible();
+
+  const retry = await startDrag();
+  await expect.element(page.getByText(/moved over droppable area other/)).toBeInTheDocument();
+  retry();
+  await expect
+    .element(screen.getByRole("button", { name: "Reorder first.example.com, position 2" }))
+    .toBeVisible();
+  expect(command).toHaveBeenCalledExactlyOnceWith({
+    environmentId: ENVIRONMENT_ID,
+    routeIds: ["other", "first"],
+  });
 });
