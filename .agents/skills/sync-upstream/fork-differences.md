@@ -44,7 +44,7 @@ current when an authorized change replaces a decision.
   The tables come from the fork-only migration `201_SyncedComposerDrafts`. If upstream merges its own
   `ComposerDrafts` migration, append it under upstream's name with `CREATE TABLE IF NOT EXISTS` and keep 201.
   Attachments and context chips sync too, which upstream's PR does not do: a draft has `items` beside its text
-  (`items_json`, fork-only migration `202_ComposerDraftItems`), merged by `contextId`. Only the clients read an item's
+  (`items_json`, fork-only migration `203_ComposerDraftItems`), merged by `contextId`. Only the clients read an item's
   `data`. Servers announce `keepsItems` in the snapshot; without it a client keeps such a draft to itself.
   The upload sweep moved from `config.ts` to `composerDrafts.ts` and spares files that a draft names
   (`uploadsHeldByDrafts`); `assets.createUrl` needs the operate scope for an unclaimed upload.
