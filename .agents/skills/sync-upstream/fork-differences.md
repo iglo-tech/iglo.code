@@ -1127,6 +1127,12 @@ current when an authorized change replaces a decision.
   fold made on another device. `expandedSections` and `dismissedNotices` are saved one entry at a
   time and merged per entry, in the client, the server and Fleet sync; never send the whole record.
   The sidebar project filter is shared too, so drop upstream's per-tab copy in `sessionStorage`.
+- **The web client opens before the server answers.** Upstream waits for the session check and the
+  server's descriptor. [remembered.ts](../../../apps/web/src/environments/primary/remembered.ts) keeps
+  which server this origin last connected to, so the auth gate passes and the primary environment is
+  listed from its caches at once. Keep `/pair` and token URLs waiting, and keep a wrong memory going
+  through `discardRememberedPrimary`. See
+  [09_connection-runtime.md](../../../docs/internals/09_connection-runtime.md).
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
   Keep cards, replies and card actions self-contained. Reject PR and issue references in visible card text before posting to Fleet, including for linked callers.
   Independent launches inherit the worker's bot ID, brief and memory path within the same project

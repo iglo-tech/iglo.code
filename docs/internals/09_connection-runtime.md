@@ -21,6 +21,11 @@ The web client has one connection owner per environment in `packages/client-runt
   can connect. Keep explicit opens and blocked connections visible.
   Missing means always on for waits. Automatic downloads require explicit true.
 
+- The web client lists the primary server from
+  [memory](../../apps/web/src/environments/primary/remembered.ts) and checks its session afterwards.
+  If the memory is wrong, reload instead of correcting the platform registration: removing a platform
+  environment clears its cached threads and unsent drafts.
+
 ## Replay and retention
 
 Shell snapshots omit threads. Archive also emits `thread.removed`. Verify deletion before
