@@ -21,7 +21,8 @@ let atStartup: RememberedPrimary | null | undefined;
 
 /**
  * The server this page may open from its saved copy before anything answers. Decided once, so the
- * auth gate and the connection never disagree, and null where pairing has to be settled first.
+ * auth gate and the connection never disagree, and null where the page itself is about signing in:
+ * those show nothing saved, and send their own requests on the session as soon as they mount.
  */
 export function rememberedPrimaryAtStartup(): RememberedPrimary | null {
   if (atStartup === undefined) {
@@ -29,7 +30,7 @@ export function rememberedPrimaryAtStartup(): RememberedPrimary | null {
     atStartup =
       window.desktopBridge !== undefined ||
       isHostedStaticApp(url) ||
-      /^\/pair\/*$/.test(url.pathname) ||
+      /^\/(?:pair|connect|connect-agent|approve-agent)\/*$/.test(url.pathname) ||
       getPairingTokenFromUrl(url) !== null
         ? null
         : Option.getOrNull(Option.flatMap(readStored(), decode));

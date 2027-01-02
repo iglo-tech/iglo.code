@@ -105,16 +105,17 @@ describe("environmentBootstrap", () => {
       expect(reload).toHaveBeenCalledTimes(1);
     });
 
-    it.each(["http://localhost/pair", "http://localhost/#token=ABC"])(
-      "waits for the server at %s",
-      async (url) => {
-        installRememberedPrimary(url);
-        __setPrimaryHttpRunnerForTests((() => new Promise(() => {})) as never);
-        const settled = vi.fn();
-        void resolveInitialServerAuthGateState().then(settled);
-        await vi.advanceTimersByTimeAsync(5_000);
-        expect(settled).not.toHaveBeenCalled();
-      },
-    );
+    it.each([
+      "http://localhost/pair",
+      "http://localhost/connect-agent?request=1",
+      "http://localhost/#token=ABC",
+    ])("waits for the server at %s", async (url) => {
+      installRememberedPrimary(url);
+      __setPrimaryHttpRunnerForTests((() => new Promise(() => {})) as never);
+      const settled = vi.fn();
+      void resolveInitialServerAuthGateState().then(settled);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(settled).not.toHaveBeenCalled();
+    });
   });
 });
