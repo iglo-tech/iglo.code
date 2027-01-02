@@ -1104,7 +1104,9 @@ current when an authorized change replaces a decision.
   `iglo-code:replaced-preferences:v1`.
   [sharedPreferenceStores.ts](../../../apps/web/src/sharedPreferenceStores.ts) links the stores that
   keep a copy for the first paint. Opening a folder at startup is gone, since it would undo a
-  fold made on another device. The server merges `expandedSections` and `dismissedNotices` per entry.
+  fold made on another device. `expandedSections` and `dismissedNotices` are saved one entry at a
+  time and merged per entry, in the client, the server and Fleet sync; never send the whole record.
+  The sidebar project filter is shared too, so drop upstream's per-tab copy in `sessionStorage`.
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
   Keep cards, replies and card actions self-contained. Reject PR and issue references in visible card text before posting to Fleet, including for linked callers.
   Independent launches inherit the worker's bot ID, brief and memory path within the same project

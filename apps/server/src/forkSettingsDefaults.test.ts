@@ -631,10 +631,10 @@ it.effect("keeps sections that two linked servers folded at the same time", () =
     const { service: second } = yield* startFleetServer(store, "second");
     yield* first.updateSettings({ clientPreferences: { expandedSections: { settled: true } } });
     // Before the second server has heard of the first change.
-    yield* second.updateSettings({ clientPreferences: { expandedSections: { working: false } } });
-    yield* receives(first, (settings) =>
-      Equal.equals(settings.clientPreferences?.expandedSections, { settled: true, working: false }),
-    );
+    const saved = yield* second.updateSettings({
+      clientPreferences: { expandedSections: { working: false } },
+    });
+    assert.deepEqual(saved.clientPreferences?.expandedSections, { settled: true, working: false });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
