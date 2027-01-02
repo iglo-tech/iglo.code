@@ -45,10 +45,10 @@ VERIFY_TMPDIR=$(mktemp -d "${temp_parent%/}/iglo-verify.XXXXXX") || {
 }
 side_groups=()
 cleanup() {
-  local group tries
+  trap '' INT TERM HUP # A second Ctrl-C must not end the cleanup.
+  local group tries=0
   for group in ${side_groups[@]+"${side_groups[@]}"}; do kill -TERM -- "-$group" 2>/dev/null; done
   for group in ${side_groups[@]+"${side_groups[@]}"}; do
-    tries=0
     while kill -0 -- "-$group" 2>/dev/null && [ "$tries" -lt 25 ]; do sleep 0.2; tries=$((tries + 1)); done
     kill -KILL -- "-$group" 2>/dev/null
   done
@@ -107,7 +107,7 @@ side() {
   set -m
   (
     started=$SECONDS
-    "$@" >"$VERIFY_TMPDIR/side-$index.log" 2>&1
+    "$@" </dev/null >"$VERIFY_TMPDIR/side-$index.log" 2>&1
     echo "$? $((SECONDS - started))" >"$VERIFY_TMPDIR/side-$index.status"
   ) &
   side_groups+=("$!")
