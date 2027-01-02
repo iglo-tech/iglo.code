@@ -25,7 +25,8 @@ export interface SandboxedCommand {
 /**
  * Where a job's processes run. On Linux with a systemd user manager each job gets its own scope
  * whose cgroup measures its memory and gives it a proportional CPU weight (allowing bursts onto idle
- * cores). No job has a memory limit: past their shared budget all jobs slow down on swap; elsewhere jobs run as plain process groups under advisory queue scheduling.
+ * cores). No job has a memory limit: past their shared budget all jobs slow down on swap. Elsewhere
+ * jobs run as plain process groups under advisory queue scheduling.
  */
 export class LocalJobSandbox extends Context.Service<
   LocalJobSandbox,

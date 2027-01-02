@@ -37,11 +37,9 @@ export const layerJobs = LocalJobRunner.layer.pipe(
   Layer.provide(health),
   Layer.provide(NodeServices.layer),
 );
-export const layerJobsWith = (sandbox: Layer.Layer<LocalJobSandbox.LocalJobSandbox>) =>
-  LocalJobRunner.layer.pipe(
-    Layer.provide(sandbox),
-    Layer.provide(ServerSettings.layerTest({})),
-    Layer.provide(health),
-    Layer.provide(NodeServices.layer),
-  );
-export const layerJobsAuto = layerJobsWith(LocalJobSandbox.layerCount);
+export const layerJobsAuto = LocalJobRunner.layer.pipe(
+  Layer.provide(LocalJobSandbox.layerCount),
+  Layer.provide(ServerSettings.layerTest({})),
+  Layer.provide(health),
+  Layer.provide(NodeServices.layer),
+);

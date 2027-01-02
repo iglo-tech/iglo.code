@@ -247,6 +247,13 @@ describe("admission", () => {
         host: { ...auto.host, availableMemoryBytes: 20 * GiB },
       }),
     ).toBe(false);
+    // A new job's use can be measured before the host sample shows it, so it is not free memory.
+    expect(
+      jobMayStart(job(14, 100), [{ ...warm(12, 12), startedAtMs: nowMs - 8_000 }], {
+        ...auto,
+        host: { ...auto.host, availableMemoryBytes: 28 * GiB, sampledAtMs: nowMs - 9_000 },
+      }),
+    ).toBe(false);
     // A 4 GiB reservation that grew to 20 GiB leaves no room in the 24 GiB budget.
     expect(
       jobMayStart(job(6, 100), [warm(4, 20)], {
@@ -379,5 +386,7 @@ describe("job log and report", () => {
     expect(
       jobReport(failed({ status: "succeeded", endReason: null, memoryPeakBytes: 5 * GiB }), log),
     ).toContain("Peak memory 5 GB, estimated 4 GB.");
+    const timedOut = failed({ endReason: "timeout", exitCode: null, memoryPeakBytes: 29 * GiB });
+    expect(jobReport(timedOut, log)).toContain("swap may have slowed it down");
   });
 });

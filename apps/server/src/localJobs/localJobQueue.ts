@@ -229,8 +229,9 @@ export function jobMayStart(
       const claimed = claimedMemory(entry);
       const used = entry.usedMemoryBytes;
       if (isWarmingUp(entry, limits)) {
+        // Its use may be newer than the host sample, so none of it counts as visible yet.
         expected += claimed;
-        pending += claimed - (used ?? 0);
+        pending += claimed;
       } else {
         const spikeMargin = claimed * WARM_MEMORY_SPIKE_MARGIN;
         expected += used === undefined ? claimed : used + spikeMargin;
@@ -427,17 +428,18 @@ export function jobOutcomeLine(job: LocalJob): string {
     default:
       break;
   }
+  const swapped = (job.memoryPeakBytes ?? 0) > (job.memoryLimitBytes ?? Infinity);
   switch (job.endReason) {
     case "oom":
       return `${name} was killed${after}: this machine ran out of memory and swap.${memoryPeakNote(job)} Run less at once (fewer test workers, one package) and retry.`;
     case "timeout":
-      return `${name} timed out${after} (limit ${job.timeoutMinutes} min). Raise \`timeoutMinutes\` or run less at once.`;
+      return `${name} timed out${after} (limit ${job.timeoutMinutes} min).${memoryPeakNote(job)} Raise \`timeoutMinutes\` or run less at once.${swapped ? " It used more memory than estimated, so swap may have slowed it down." : ""}`;
     case "spawn":
       return `${name} could not start. Check the command and \`cwd\`.`;
     case "shutdown":
       return `${name} was stopped because the iglo.code server shut down. Run it again.`;
     case "signal":
-      return `${name} was killed by ${job.signal ?? "a signal"}${after}.`;
+      return `${name} was killed by ${job.signal ?? "a signal"}${after}.${memoryPeakNote(job)}`;
     default:
       return `${name} failed with exit code ${job.exitCode ?? "unknown"}${after}.${memoryPeakNote(job)}`;
   }
