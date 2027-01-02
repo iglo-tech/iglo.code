@@ -6,7 +6,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import * as primaryAuth from "~/environments/primary/auth";
-import { useSearchQueryHistoryStore } from "~/searchQueryHistoryStore";
+import { getClientSettings, saveSharedPreference } from "~/hooks/useSettings";
 import {
   ENVIRONMENT_ID,
   installFakeEnvironment,
@@ -29,7 +29,6 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
 
 const first = threadWithHistory("search-first", 1);
 const second = threadWithHistory("search-second", 1);
-const storageKey = "t3code:thread-search-history:v1";
 
 // Mounts the whole app on the second thread with `history` as the saved recent searches.
 // Each test mounts its own app: one long flow overran the per-test timeout on slow CI runners.
@@ -38,9 +37,6 @@ async function openSearchApp(
   options?: Parameters<typeof installFakeEnvironment>[1],
 ) {
   await using stack = new AsyncDisposableStack();
-  const searchHistory = useSearchQueryHistoryStore.getState();
-  searchHistory.clear();
-  for (const query of history) searchHistory.remember(query);
   stack.use(installFakeEnvironment([first, second], options));
   stack.use(
     vi
@@ -52,6 +48,7 @@ async function openSearchApp(
   await vi.waitFor(() => {
     expect(screen.router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
   });
+  await saveSharedPreference("threadSearchHistory", history.toReversed());
   return {
     app: stack.move(),
     router: screen.router,
@@ -84,7 +81,7 @@ it("keeps the search query and results after opening a result", async () => {
   await vi.waitFor(() => {
     expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
   });
-  expect(useSearchQueryHistoryStore.getState().queries[0]).toBe("search-second");
+  expect(getClientSettings().threadSearchHistory[0]).toBe("search-second");
 
   await clearSearch.click();
   await expect.element(search).toHaveValue("");
@@ -160,44 +157,5 @@ it("reopens and clears recent searches", async () => {
   await clearHistory.click();
   await expect.element(search).toHaveFocus();
   await expect.element(search).toHaveValue("");
-  await expect.element(recent).not.toBeInTheDocument();
-});
-
-it("shares recent searches across tabs and keeps them for the session when storage is full", async () => {
-  const { app, router, search, results, recent, clearHistory } = await openSearchApp();
-  await using _app = app;
-  localStorage.setItem(
-    storageKey,
-    JSON.stringify({ state: { queries: ["other tab"] }, version: 0 }),
-  );
-  await userEvent.fill(search, "current tab");
-  await userEvent.keyboard("{Escape}");
-  await search.click();
-  await expect.element(recent.getByRole("option", { name: "other tab" })).toBeVisible();
-  localStorage.removeItem(storageKey);
-  window.dispatchEvent(new StorageEvent("storage", { key: storageKey, storageArea: localStorage }));
-  await expect.element(recent).not.toBeInTheDocument();
-
-  const setItem = Storage.prototype.setItem;
-  using _quota = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
-    this: Storage,
-    key,
-    value,
-  ) {
-    if (key === storageKey) throw new DOMException("Storage is full", "QuotaExceededError");
-    setItem.call(this, key, value);
-  });
-  await userEvent.fill(search, "search-");
-  await results.getByRole("option", { name: new RegExp(first.title) }).click();
-  await vi.waitFor(() => {
-    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${first.id}`);
-  });
-  await userEvent.fill(search, "session only");
-  await userEvent.keyboard("{Escape}");
-  await expect.element(search).toHaveValue("");
-  await search.click();
-  await expect.element(recent.getByRole("option", { name: "search-" })).toBeVisible();
-  await expect.element(recent.getByRole("option", { name: "session only" })).toBeVisible();
-  await clearHistory.click();
   await expect.element(recent).not.toBeInTheDocument();
 });

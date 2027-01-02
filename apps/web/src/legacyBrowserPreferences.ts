@@ -74,6 +74,9 @@ const SearchHistory = Schema.Struct({
 });
 const decodeSearchHistory = Schema.decodeUnknownOption(SearchHistory);
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 interface SharedRecords {
   readonly expandedSections: Record<string, boolean>;
   readonly dismissedNotices: Record<string, boolean | number | string>;
@@ -84,12 +87,11 @@ function addEntries(records: SharedRecords, use: { movedTo: string; as: string }
   const record: Record<string, boolean | number | string> =
     records[sections ? "expandedSections" : "dismissedNotices"];
   // One key kept its list under `keys`.
-  const value =
-    typeof stored === "object" && stored !== null && "keys" in stored ? stored.keys : stored;
+  const value = isRecord(stored) && "keys" in stored ? stored.keys : stored;
   // A list or record of sections named the folded ones.
   if (Array.isArray(value)) {
     for (const id of value) if (typeof id === "string") record[`${use.as}:${id}`] = !sections;
-  } else if (typeof value === "object" && value !== null) {
+  } else if (isRecord(value)) {
     for (const [id, entry] of Object.entries(value)) {
       if (sections) record[`${use.as}:${id}`] = !entry;
       else if (typeof entry === "number") record[`${use.as}:${id}`] = entry;
@@ -212,9 +214,6 @@ export function missingFromShared(
   }
   return storablePreferences(merged as ClientSettingsPatch);
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const holds = (shared: unknown, own: unknown): boolean => {
   if (Array.isArray(shared) && Array.isArray(own))

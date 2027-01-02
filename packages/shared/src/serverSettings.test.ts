@@ -98,6 +98,22 @@ describe("serverSettings helpers", () => {
     expect([on.idleCompaction, on.compactIdleThreads]).toEqual(["beforeCacheExpires", true]);
   });
 
+  it("keeps the sections another device folded, and drops only the oldest ones with an id", () => {
+    const fold = (from: ServerSettings, expandedSections: Record<string, boolean>) =>
+      applyServerSettingsPatch(from, { clientPreferences: { expandedSections } });
+    const first = fold(DEFAULT_SERVER_SETTINGS, { settled: true, "bot:0": false });
+    const second = fold(first, { working: false });
+    expect(second.clientPreferences?.expandedSections).toEqual({
+      settled: true,
+      "bot:0": false,
+      working: false,
+    });
+    const many = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`bot:${i + 1}`, false]));
+    const full = fold(second, many).clientPreferences?.expandedSections;
+    expect(full).toMatchObject({ settled: true, working: false, "bot:400": false });
+    expect(full).not.toHaveProperty(["bot:0"]);
+  });
+
   it("changes a cleanup rule without replacing the machine's other rules", () => {
     const enabled = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       storageCleanup: { worktreeAfterDays: 8, worktreeOnMerge: true, logsAfterDays: 30 },

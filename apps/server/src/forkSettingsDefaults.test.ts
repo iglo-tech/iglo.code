@@ -537,13 +537,16 @@ it.effect("every shared setting reaches clean clients on this server and on a li
     yield* receives(first, (settings) => Equal.equals(sharedOf(settings), reset));
     assert.deepStrictEqual(
       notDefault(yield* second.getSettings),
-      // Empty after a reset where the default is "never set", and the last two have no way back.
+      // Empty after a reset where the default is "never set", and the other server settings have no way back.
       [
         "fleetKeybindings",
         "favorites",
         "providerModelPreferences",
         "offeredSourceControlProviders",
         "usageModelFilter",
+        // Entries are only added to these, and the oldest ones expire.
+        "client.expandedSections",
+        "client.dismissedNotices",
       ],
     );
     assert.isTrue(reset.memory);

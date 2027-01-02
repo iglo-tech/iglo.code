@@ -158,8 +158,13 @@ An imported setting needs a scope before it can sync. Classify each new field in
 `packages/contracts/src/settingScopes.ts` (default `"shared"`), then run:
 
 ```sh
-vp test run packages/contracts/src/settingScopes.test.ts apps/server/src/forkSettingsDefaults.test.ts
+vp test run packages/contracts/src/settingScopes.test.ts apps/server/src/forkSettingsDefaults.test.ts apps/web/src/browserStorage.test.ts
 ```
+
+Upstream keeps some preferences in the browser. `vp run check` rejects direct storage access and
+unknown keys in the web client. Move a preference, filter, folded section or closed notice to
+`ClientSettingsSchema`. Register only caches, drafts, technical state and window layout in
+`apps/web/src/browserStorage.ts`.
 
 Review the final diff against the intentional fork differences, including files
 that merged automatically. Confirm `.github/workflows` holds only the fork's `iglo-*` workflows, and that docs added by upstream do not reintroduce the

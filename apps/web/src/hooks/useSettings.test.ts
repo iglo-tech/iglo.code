@@ -174,6 +174,22 @@ describe("shared voice choice", () => {
     expect(clientPersistence.clearMigratedClientSettings).toHaveBeenCalledOnce();
   });
 
+  it("a clean browser writes nothing", async () => {
+    using client = openClient({});
+    await drain();
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it("folding a section works while nothing can be saved, without touching settings", async () => {
+    using client = openClient({ wordWrap: false });
+    await drain();
+    client.send.mockRejectedValue(new Error("Fleet is offline"));
+    await persistClientSettingsPatch({ expandedSections: { settled: true } });
+    await persistClientSettingsPatch({ wordWrap: true });
+    expect(getClientSettings().expandedSections).toEqual({ settled: true });
+    expect(getClientSettings().wordWrap).toBe(false);
+  });
+
   it("keeps a browser's own choice while an older server cannot store it", async () => {
     persistenceMocks.getClientSettings.mockResolvedValue({
       ...DEFAULT_CLIENT_SETTINGS,

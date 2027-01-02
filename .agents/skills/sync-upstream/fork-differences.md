@@ -1086,6 +1086,17 @@ current when an authorized change replaces a decision.
   patch to the server, and lay waiting patches over preferences a server pushes meanwhile
   (`withQueuedClientSettingsPatches`). Read-only sessions keep edits in memory. Manage host accounts
   and access through the machine selector in Settings. Keep Fleet read-only.
+- **No preference lives only in a browser.** Upstream keeps view options, filters, saved views,
+  custom themes, folded sections and closed notices in `localStorage`. Here they are client
+  preferences. [browserStorage.ts](../../../apps/web/src/browserStorage.ts) registers every key that
+  remains and has no kind for a preference; its typed accessors and the
+  `t3code/no-raw-browser-storage` rule reject anything else.
+  [legacyBrowserPreferences.ts](../../../apps/web/src/legacyBrowserPreferences.ts) imports older
+  copies once: a shared value wins, collections are merged, and a replaced value is kept under
+  `iglo-code:replaced-preferences:v1`.
+  [sharedPreferenceStores.ts](../../../apps/web/src/sharedPreferenceStores.ts) links the stores that
+  keep a copy for the first paint. Opening a folder at startup is gone, since it would undo a
+  fold made on another device. The server merges `expandedSections` and `dismissedNotices` per entry.
 - **Bots v2.** Keep the Fleet-backed bots RPCs and worker tools alongside legacy bots.
   Keep cards, replies and card actions self-contained. Reject PR and issue references in visible card text before posting to Fleet, including for linked callers.
   Independent launches inherit the worker's bot ID, brief and memory path within the same project
