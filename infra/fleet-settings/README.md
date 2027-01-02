@@ -56,7 +56,7 @@ defaults. If a later server had its own value for a key that is already set, the
 replaces it and the old one is kept in `userdata/fleet-replaced-settings.json`. Open an existing browser profile with
 settings write access to import its non-default preferences. Once confirmed, the
 browser clears the old settings record. The theme is cached for page startup. Clients
-without write access can adjust preferences for their current session only. Microphone
+without write access can adjust preferences for their current session only. Microphone and GPU
 identifiers belong to the host. A browser profile shares its name and ID across the fleet
 while its cookies stay local.
 
