@@ -2,7 +2,7 @@ import { captainLinkOffer, linkForCaptain } from "@t3tools/client-runtime/state/
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import * as Result from "effect/Result";
 import { useGT, useMessages } from "gt-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { useCaptainLinkStore } from "../captainLinkStore";
 import { useEnvironmentLabel } from "../state/environments";
@@ -10,7 +10,6 @@ import { mintPairingCodeOn } from "../state/peerPairingCode";
 import { peerLinkEnvironment, useLinkableMachines } from "../state/peerLinks";
 import { useAtomCommand } from "../state/use-atom-command";
 import { DialogWindow } from "./DialogWindow";
-import { ConnectMachinesDialog } from "./settings/ConnectMachines";
 import { Button } from "./ui/button";
 import {
   Dialog,
@@ -21,6 +20,12 @@ import {
   DialogPopup,
   DialogTitle,
 } from "./ui/dialog";
+
+const ConnectMachinesDialog = lazy(() =>
+  import("./settings/ConnectMachines").then((module) => ({
+    default: module.ConnectMachinesDialog,
+  })),
+);
 
 type Request = ReturnType<typeof useCaptainLinkStore.getState>["requests"][number];
 
@@ -58,18 +63,20 @@ function CaptainLinkDialog({ request }: { readonly request: Request }) {
 
   if (form) {
     return (
-      <ConnectMachinesDialog
-        environmentId={source}
-        open
-        preset={[target]}
-        presetOnly
-        expectedEnvironmentId={target}
-        // The server says whether what was linked is enough when the move goes again.
-        onLinked={() => request.answer(true)}
-        onOpenChange={(open) => {
-          if (!open) request.answer(false);
-        }}
-      />
+      <Suspense fallback={null}>
+        <ConnectMachinesDialog
+          environmentId={source}
+          open
+          preset={[target]}
+          presetOnly
+          expectedEnvironmentId={target}
+          // The server says whether what was linked is enough when the move goes again.
+          onLinked={() => request.answer(true)}
+          onOpenChange={(open) => {
+            if (!open) request.answer(false);
+          }}
+        />
+      </Suspense>
     );
   }
 

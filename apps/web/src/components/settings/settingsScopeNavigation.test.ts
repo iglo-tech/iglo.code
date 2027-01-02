@@ -83,9 +83,9 @@ describe("settings scope navigation", () => {
     ["/settings", "/settings/general"],
     ["/settings/", "/settings/general"],
     ["/settings/integrations/", "/settings/browser"],
-  ])("redirects %s to %s", (pathname, to) => {
+  ])("redirects %s to %s", async (pathname, to) => {
     const location = { pathname, hash: "" } as ParsedLocation;
-    expect(() => redirectSettingsEntry({ location })).toThrow(
+    await expect(redirectSettingsEntry({ location })).rejects.toEqual(
       expect.objectContaining({ options: expect.objectContaining({ to }) }),
     );
   });

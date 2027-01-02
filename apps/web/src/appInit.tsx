@@ -11,7 +11,6 @@ import { getMessages, msg, onLocaleChange } from "gt-react";
 
 import { applyAppearanceContrast } from "./appearanceContrast";
 import { applyAppearanceFontVariables } from "./appearanceFonts";
-import { startElectronBrowserHost } from "./browser/ElectronBrowserHost";
 import { startBrowserProfileReporting } from "./browser/BrowserProfileReporter";
 import { startPreviewTitleRecording } from "./browserHistoryStore";
 import { setServerRelayTelemetry } from "./cloud/publicConfig";
@@ -353,7 +352,9 @@ export function startAppServices(): AppRouter {
     const mounted = readMountedThreadRef(router);
     return mounted === null || scopedThreadKey(mounted) !== scopedThreadKey(host);
   });
-  if (isElectron) startElectronBrowserHost();
+  if (isElectron) {
+    void import("./browser/ElectronBrowserHost").then((host) => host.startElectronBrowserHost());
+  }
   startPreviewTitleRecording();
   startBrowserProfileReporting();
   registerOpenFavoriteEditorCommand();
