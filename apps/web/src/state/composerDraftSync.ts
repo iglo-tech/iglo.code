@@ -31,6 +31,7 @@ import {
   flushComposerDrafts,
   useComposerDraftStore,
 } from "../composerDraftStore";
+import { browserLocalStorage } from "../browserStorage";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { getClientSettings } from "../hooks/useSettings";
@@ -238,14 +239,14 @@ export function startWebComposerDraftSync(): void {
     busy: isBusy,
     load: async () => {
       try {
-        return window.localStorage.getItem(STORAGE_KEY);
+        return browserLocalStorage().getItem(STORAGE_KEY);
       } catch {
         return null;
       }
     },
     save: (saved) => {
       try {
-        if (flushComposerDrafts()) window.localStorage.setItem(STORAGE_KEY, saved);
+        if (flushComposerDrafts()) browserLocalStorage().setItem(STORAGE_KEY, saved);
       } catch {
         // Without it, a restart treats this device's drafts as never synced.
       }

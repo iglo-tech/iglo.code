@@ -100,6 +100,9 @@ export const BROWSER_STORAGE = {
 
   "t3code:composer-drafts:v1": COMPOSER_DRAFT,
   "t3code:composer-draft-image:v1:*": COMPOSER_DRAFT,
+  "t3code:composer-draft-sync:v1": {
+    technical: "What each synced draft last looked like on the server, so a sent draft stays gone.",
+  },
   "t3code:prompt-stash:v1": DRAFT,
   "t3code:prompt-stash:v2": DRAFT,
   "t3code:voice-recordings": DRAFT,
