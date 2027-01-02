@@ -3661,7 +3661,17 @@ describe("AntigravityAdapter work after the prompt ends", () => {
     "ends a run held open by a running command on $ending",
     ({ ending, cancels, status }) =>
       Effect.gen(function* () {
-        const agy = yield* openRunningCommand({ WaitMsBeforeAsync: 10000 });
+        const profile = yield* makeAgyProfile("t3-agy-ended-usage-");
+        const agy = yield* openRunningCommand(
+          { WaitMsBeforeAsync: 10000 },
+          {
+            profileDirectory: profile.dir,
+            beforeFirstPromptEnds: profile.writePlannerStep(0, {
+              withToolCall: true,
+              usage: { uncachedInput: 10, cachedRead: 100, output: 8, reasoning: 3 },
+            }),
+          },
+        );
         const turn = yield* agy.thread.startTurn("chart");
         yield* agy.awaitPromptSettled();
         if (ending === "the agent exiting")
@@ -3669,6 +3679,20 @@ describe("AntigravityAdapter work after the prompt ends", () => {
         else yield* turn.interrupt(ending === "Stop" ? { requestRuntimeRestart: true } : {});
         assert.equal((yield* turn.awaitTerminal()).status, status);
         assert.equal(agy.controller().cancels(), cancels);
+        // The turn did not complete, but the model requests it made were still spent.
+        assert.deepEqual(
+          agy.harness.eventsOf("provider_turn.updated").at(-1)?.providerTurn.turnTokenUsage,
+          {
+            usageScope: "main_agent",
+            usageStatus: "partial",
+            hasSubagents: false,
+            inputTokens: 110,
+            cachedInputTokens: 100,
+            cacheCreationTokens: 0,
+            outputTokens: 8,
+            reasoningTokens: 3,
+          },
+        );
       }).pipe(Effect.provide(layerSession)),
   );
 });

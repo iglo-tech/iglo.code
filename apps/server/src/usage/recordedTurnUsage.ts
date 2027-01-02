@@ -1,5 +1,10 @@
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { UsageModelFilter, UsageProviderKind, UsageSource } from "@t3tools/contracts/usage";
+import type {
+  UsageModelFilter,
+  UsageProviderKind,
+  UsageSource,
+  UsageTokenTotals,
+} from "@t3tools/contracts/usage";
 import {
   parseTimestampMs,
   tokenCount,
@@ -38,6 +43,29 @@ interface TurnRow {
   readonly cacheCreationTokens: number | null;
   readonly outputTokens: number | null;
   readonly reasoningTokens: number | null;
+}
+
+/** Splits a stored `turnTokenUsage`, whose `inputTokens` include cache reads and writes. */
+export function recordedTurnTotals(
+  row: Pick<
+    TurnRow,
+    "inputTokens" | "cachedInputTokens" | "cacheCreationTokens" | "outputTokens" | "reasoningTokens"
+  >,
+): UsageTokenTotals {
+  const inputTokens = tokenCount(row.inputTokens);
+  const cachedInputTokens = Math.min(inputTokens, tokenCount(row.cachedInputTokens));
+  const cacheCreationTokens = Math.min(
+    inputTokens - cachedInputTokens,
+    tokenCount(row.cacheCreationTokens),
+  );
+  const outputTokens = tokenCount(row.outputTokens);
+  return {
+    uncachedInputTokens: inputTokens - cachedInputTokens - cacheCreationTokens,
+    cachedInputTokens,
+    cacheCreationTokens,
+    outputTokens,
+    reasoningTokens: Math.min(outputTokens, tokenCount(row.reasoningTokens)),
+  };
 }
 
 const encodeIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
@@ -113,20 +141,7 @@ const readRecordedTurns = Effect.fn("readRecordedTurns")(function* (input: {
 
   return rows.flatMap((row): RecordedTurn[] => {
     const endedAtMs = parseTimestampMs(row.completedAt);
-    const inputTokens = tokenCount(row.inputTokens);
-    const cachedInputTokens = Math.min(inputTokens, tokenCount(row.cachedInputTokens));
-    const cacheCreationTokens = Math.min(
-      inputTokens - cachedInputTokens,
-      tokenCount(row.cacheCreationTokens),
-    );
-    const outputTokens = tokenCount(row.outputTokens);
-    const totals = {
-      uncachedInputTokens: inputTokens - cachedInputTokens - cacheCreationTokens,
-      cachedInputTokens,
-      cacheCreationTokens,
-      outputTokens,
-      reasoningTokens: Math.min(outputTokens, tokenCount(row.reasoningTokens)),
-    };
+    const totals = recordedTurnTotals(row);
     if (endedAtMs === null || totalTokens(totals) === 0) return [];
     const named = row.model ?? startedModels.get(row.attemptId);
     const model = (typeof named === "string" && named.trim()) || "unknown";

@@ -204,9 +204,7 @@ export class FleetSettings extends Context.Service<
   }
 >()("t3/FleetSettings") {}
 
-export const loadFleetConnection = Effect.gen(function* () {
-  const { baseDir, devUrl } = yield* ServerConfig.ServerConfig;
-  if (devUrl) return undefined;
+export const readFleetConnection = Effect.fn("readFleetConnection")(function* (baseDir: string) {
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   const settingsPath = path.join(baseDir, "fleet.json");
@@ -228,6 +226,11 @@ export const loadFleetConnection = Effect.gen(function* () {
   )
     return yield* failure();
   return { config, failure };
+});
+
+export const loadFleetConnection = Effect.gen(function* () {
+  const { baseDir, devUrl } = yield* ServerConfig.ServerConfig;
+  return devUrl ? undefined : yield* readFleetConnection(baseDir);
 });
 const make = Effect.gen(function* () {
   const connection = yield* loadFleetConnection;

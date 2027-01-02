@@ -200,7 +200,12 @@ current when an authorized change replaces a decision.
   `t3McpToolPresentation.ts`, the eval toolkit list in `evals/mcp-tool-use/run.ts`,
   and `endContextUsage` on provider turns (`contracts/orchestrationV2.ts`), which
   the ACP adapter fills at turn end, only from a report received during that
-  turn, because it otherwise keeps only the session's latest context.
+  turn, because it otherwise keeps only the session's latest context. The ACP
+  adapter also calls `readTurnUsage` however a turn ends, where upstream reads it
+  only for completed turns, so failed and stopped Antigravity turns keep their tokens.
+- **Bot task cost report.** `apps/server/scripts/bot-task-usage.ts` sums
+  `turnTokenUsage` per bot task. It shares `recordedTurnTotals` and
+  `readFleetConnection` with the server.
 - **Composer machine picker.** The machine chip sits beside the model picker
   ([ComposerMachinePicker.tsx](../../../apps/web/src/components/chat/ComposerMachinePicker.tsx)),
   not in the context strip under the composer: on a new thread it picks where the

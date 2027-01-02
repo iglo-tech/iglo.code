@@ -11752,7 +11752,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
           yield* reportAgentSelectionChanges(context.input.threadId);
           if (
-            settledStatus === "completed" &&
             flavor.readTurnUsage !== undefined &&
             context.usageStart !== undefined &&
             (context.promptUsage === undefined || promptUsageIsPartial(context))
