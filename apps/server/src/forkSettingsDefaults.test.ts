@@ -368,6 +368,7 @@ it.effect("uses the fleet snapshot, protects credentials and rejects unconfirmed
 
 /** The central store: a write replaces, an import only fills missing keys, `host.` keys are private. */
 const makeFleetStore = () => {
+  let offline = false;
   const stored: Record<string, Record<string, unknown>> = { "*": {} };
   const scopeOf = (host: string, key: string) =>
     (stored[key.startsWith("host.") ? host : "*"] ??= {});
@@ -379,7 +380,13 @@ const makeFleetStore = () => {
           request.body._tag === "Uint8Array"
             ? JSON.parse(new TextDecoder().decode(request.body.body))
             : {};
-        for (const [key, value] of Object.entries(body.values ?? {})) {
+        const values = Object.entries(body.values ?? {});
+        const invalid = values.some(([key]) => !/^(shared|host|client)\.[a-zA-Z0-9]+$/.test(key));
+        if (offline || invalid) {
+          const status = offline ? 503 : 400;
+          return HttpClientResponse.fromWeb(request, new Response(null, { status }));
+        }
+        for (const [key, value] of values) {
           const scope = scopeOf(host, key);
           if (body.operation === "import" && Object.hasOwn(scope, key)) continue;
           scope[key] = value;
@@ -391,7 +398,13 @@ const makeFleetStore = () => {
         );
       }),
     );
-  return { clientFor, shared: () => structuredClone(stored["*"]!) };
+  return {
+    clientFor,
+    shared: () => structuredClone(stored["*"]!),
+    setOffline: (value: boolean) => {
+      offline = value;
+    },
+  };
 };
 
 const startFleetServer = Effect.fn(function* (
@@ -420,16 +433,21 @@ const startFleetServer = Effect.fn(function* (
 const sharedServerKeys = sharedSettingKeys(SERVER_SETTING_SCOPES);
 const sharedClientKeys = sharedSettingKeys(CLIENT_SETTING_SCOPES);
 const serverDefaults = withForkServerDefaults(DEFAULT_SERVER_SETTINGS);
-const stillDefault = (settings: ServerSettings) => [
-  ...sharedServerKeys.filter((key) => Equal.equals(settings[key], serverDefaults[key])),
-  ...sharedClientKeys.filter((key) =>
-    Equal.equals(settings.clientPreferences?.[key], DEFAULT_CLIENT_SETTINGS[key]),
-  ),
+const notDefault = (settings: ServerSettings) => [
+  ...sharedServerKeys.filter((key) => !Equal.equals(settings[key], serverDefaults[key])),
+  ...sharedClientKeys
+    .filter((key) => !Equal.equals(settings.clientPreferences?.[key], DEFAULT_CLIENT_SETTINGS[key]))
+    .map((key) => `client.${key}`),
 ];
+const everySharedSetting = [...sharedServerKeys, ...sharedClientKeys.map((key) => `client.${key}`)];
 const sharedOf = (settings: ServerSettings) => ({
+  memory: settings.memory.enabled,
   ...Struct.pick(settings, sharedServerKeys),
   clientPreferences: Struct.pick(settings.clientPreferences ?? {}, sharedClientKeys),
 });
+
+const cleared = (record: object) =>
+  Object.fromEntries(Object.keys(record).map((key) => [key, null]));
 
 /** A generated value that differs from the default and survives being saved. */
 const sampleChange = Effect.fn(function* (
@@ -487,13 +505,13 @@ it.effect("every shared setting reaches clean clients on this server and on a li
     );
     yield* first.updateSettings({ ...serverPatch, memory: { enabled: false }, clientPreferences });
     const changed = yield* first.getSettings;
-    assert.deepStrictEqual(stillDefault(changed), []);
+    assert.deepStrictEqual(notDefault(changed), everySharedSetting);
     // Shortcuts reach clients with the keybindings config instead.
     assert.deepStrictEqual(
-      stillDefault(
+      notDefault(
         ServerSettingsModule.redactServerSettingsForClient(changed, { secretReferences: true }),
       ),
-      ["fleetKeybindings"],
+      everySharedSetting.filter((key) => key !== "fleetKeybindings"),
     );
     const isChanged = (settings: ServerSettings) =>
       Equal.equals(sharedOf(settings), sharedOf(changed));
@@ -510,14 +528,25 @@ it.effect("every shared setting reaches clean clients on this server and on a li
       providerModelPreferences: {},
       fleetKeybindings: [],
       memory: { enabled: true },
+      // A patch merges these per entry, and null removes one.
+      usagePriceOverrides: cleared(changed.usagePriceOverrides),
+      usageModelAliases: cleared(changed.usageModelAliases),
       clientPreferences: Struct.pick(DEFAULT_CLIENT_SETTINGS, sharedClientKeys),
     });
     const reset = sharedOf(yield* second.getSettings);
     yield* receives(first, (settings) => Equal.equals(sharedOf(settings), reset));
     assert.deepStrictEqual(
-      reset.clientPreferences,
-      Struct.pick(DEFAULT_CLIENT_SETTINGS, sharedClientKeys),
+      notDefault(yield* second.getSettings),
+      // Empty after a reset where the default is "never set", and the last two have no way back.
+      [
+        "fleetKeybindings",
+        "favorites",
+        "providerModelPreferences",
+        "offeredSourceControlProviders",
+        "usageModelFilter",
+      ],
     );
+    assert.isTrue(reset.memory);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
@@ -529,26 +558,66 @@ it.effect("the first host to import a setting wins and the other host's value is
     const { service: first } = yield* startFleetServer(store, "first");
     yield* startFleetServer(store, "second", {
       captainsEnabled: true,
-      clientPreferences: { fileLinkOpenTarget: "panel" },
+      clientPreferences: { language: "pl" },
     });
     yield* receives(first, (settings) => settings.captainsEnabled);
 
     const late = yield* startFleetServer(store, "late", {
       disabledSkills: ["late-skill"],
-      clientPreferences: { fileLinkOpenTarget: "dialog", foldBackgroundUpdates: true },
+      clientPreferences: { language: "de", foldBackgroundUpdates: true },
     });
     const settings = yield* late.service.getSettings;
-    assert.strictEqual(settings.clientPreferences?.fileLinkOpenTarget, "panel");
+    assert.strictEqual(settings.clientPreferences?.language, "pl");
     assert.deepStrictEqual(store.shared(), {
       "shared.captainsEnabled": true,
       "shared.disabledSkills": ["late-skill"],
-      "client.fileLinkOpenTarget": "panel",
+      "client.language": "pl",
       "client.foldBackgroundUpdates": true,
     });
     const kept = yield* fs.readFileString(
       path.join(path.dirname(late.settingsPath), "fleet-replaced-settings.json"),
     );
-    assert.deepStrictEqual(JSON.parse(kept), { "client.fileLinkOpenTarget": "dialog" });
+    assert.deepStrictEqual(JSON.parse(kept), { "client.language": "de" });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("a default saved on one host does not claim a setting from a host with a choice", () =>
+  Effect.gen(function* () {
+    const store = makeFleetStore();
+    yield* startFleetServer(store, "first", {
+      clientPreferences: { language: DEFAULT_CLIENT_SETTINGS.language },
+    });
+    assert.deepStrictEqual(store.shared(), {});
+    yield* startFleetServer(store, "second", {
+      clientPreferences: { language: "de" },
+    });
+    assert.deepStrictEqual(store.shared(), { "client.language": "de" });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("keeps a replaced value when the first exchange with the store is a write", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const store = makeFleetStore();
+    yield* startFleetServer(store, "first", {
+      branchNamePrefix: "fleet",
+      clientPreferences: { language: "pl" },
+    });
+    store.setOffline(true);
+    const { service, settingsPath } = yield* startFleetServer(store, "second", {
+      branchNamePrefix: "own",
+      clientPreferences: { language: "de" },
+    });
+    store.setOffline(false);
+    yield* service.updateSettings({ branchNamePrefix: "edited" });
+    const settings = yield* service.getSettings;
+    assert.strictEqual(settings.clientPreferences?.language, "pl");
+    assert.strictEqual(store.shared()["shared.branchNamePrefix"], "edited");
+    const kept = yield* fs.readFileString(
+      path.join(path.dirname(settingsPath), "fleet-replaced-settings.json"),
+    );
+    assert.deepStrictEqual(JSON.parse(kept), { "client.language": "de" });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
