@@ -154,6 +154,13 @@ adding or renumbering a fork-only migration means updating
 vp test run apps/server/src/persistence/reconcileUpstreamMigrationLedger.test.ts apps/server/src/cli/importT3.test.ts
 ```
 
+An imported setting needs a scope before it can sync. Classify each new field in
+`packages/contracts/src/settingScopes.ts` (default `"shared"`), then run:
+
+```sh
+vp test run packages/contracts/src/settingScopes.test.ts apps/server/src/forkSettingsDefaults.test.ts
+```
+
 Review the final diff against the intentional fork differences, including files
 that merged automatically. Confirm `.github/workflows` holds only the fork's `iglo-*` workflows, and that docs added by upstream do not reintroduce the
 desktop or mobile apps, T3 Connect, npm installs, or `t3` command names. For each affected difference, compare its behavior with the pre-import

@@ -107,6 +107,8 @@ This fork has no check CI. Before pushing to `main`, run locally:
 vp run check
 vp run i18n:check
 vp test run packages/contracts/src/orchestrationV2.test.ts \
+  packages/contracts/src/settingScopes.test.ts \
+  apps/server/src/forkSettingsDefaults.test.ts \
   packages/client-runtime/src/state/threadHistoryMerge.test.ts \
   apps/server/src/orchestration-v2/CommandPolicy.test.ts \
   apps/server/src/persistence/Migrations/055_OrchestrationV2.test.ts \
