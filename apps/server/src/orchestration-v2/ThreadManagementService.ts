@@ -1549,13 +1549,15 @@ const make = Effect.gen(function* () {
       );
       // A bounded read also serves linked peers. Never deliver after waiting here:
       // the owner must still have its wait open when the reset arrives.
-      yield* orchestrator.streamStoredEventsFrom({ threadId, afterSequence }).pipe(
-        Stream.filter(
-          ({ event }) => event.type.startsWith("thread.") || event.type === "run.created",
-        ),
-        Stream.runHead,
-        Effect.timeoutOption(Duration.millis(Math.min(45_000, Math.max(1, due - nowMs)))),
-      );
+      yield* orchestrator
+        .streamStoredEventsFrom({ threadId, afterSequence, lifecycleOnly: true })
+        .pipe(
+          Stream.filter(
+            ({ event }) => event.type.startsWith("thread.") || event.type === "run.created",
+          ),
+          Stream.runHead,
+          Effect.timeoutOption(Duration.millis(Math.min(45_000, Math.max(1, due - nowMs)))),
+        );
     }
     return { status: "pending" } as const;
   });

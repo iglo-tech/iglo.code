@@ -193,8 +193,6 @@ layer("066_CanonicalizeThreadPullRequestLinks", (it) => {
 
       // Rebuild uses the current projection schema.
       yield* runMigrations();
-      // Rebuild uses the current projection schema.
-      yield* runMigrations();
       assert.isTrue((yield* rebuild).valid);
       for (const [host, repository, id] of [
         ["github.com", "acme/web", "github"],
