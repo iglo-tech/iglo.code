@@ -175,6 +175,21 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("imports a browser's voice choice only when none is shared yet", () =>
+    Effect.gen(function* () {
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const choice = (id: string) => ({ id, destination: { kind: "device" as const } });
+      const importChoice = (id: string) =>
+        service
+          .updateSettings({ importClientPreferences: { voiceAudioChoice: choice(id) } })
+          .pipe(Effect.map((settings) => settings.clientPreferences?.voiceAudioChoice));
+      assert.deepEqual(yield* importChoice("first"), choice("first"));
+      assert.deepEqual(yield* importChoice("stale"), choice("first"));
+      yield* service.updateSettings({ clientPreferences: { voiceAudioChoice: "off" } });
+      assert.strictEqual(yield* importChoice("stale"), "off");
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("round-trips the compaction model with its provider instance and options", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;

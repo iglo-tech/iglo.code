@@ -2483,7 +2483,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     presented: !hiddenThread,
     allowDraftEdits: true,
     readsActivity: false,
-    offerSetup: false,
     inlineSetup: true,
     persistentDraft: questionAttachmentTarget
       ? questionVoicePersistentDraft
@@ -2607,7 +2606,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (!activePendingProgress && (noProviderAvailable || projectSelectionRequired));
   const composerSuggestionsVisible =
     composerMenuOpen && !hiddenThread && !speechInput.freezesEditor;
-  const micDisabled = dictationDisabled && !speechInput.destinationDisconnected;
+  const micDisabled = dictationDisabled && !speechInput.destinationUnavailable;
   const dictationShortcutLabel = useDictationShortcut({
     keybindings,
     speech: speechInput,
@@ -2650,9 +2649,28 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const cancelSpeechModelDownload = useStableCallback(
     () => void speechInput.setup.cancelDownload(),
   );
+  const chooseSpeechDestination = useStableCallback(
+    (id: EnvironmentId) => void speechInput.setup.chooseDestination(id),
+  );
   const startSetupRecording = useStableCallback(() => void speechInput.setup.startRecording());
   // Another draft's recording dims this mic in place, so the footer keeps its width.
   const showMic = speechInput.available || speechDownload || speechInput.busyElsewhere;
+  const speechMic = (onStart: () => void) =>
+    showMic ? (
+      <ComposerSpeechControls
+        floatingStatus
+        download={speechDownload}
+        state={speechInput.state}
+        shortcutLabel={dictationShortcutLabel}
+        rawAudio={speechInput.rawAudio}
+        disabled={micDisabled || speechInput.busyElsewhere}
+        onStart={onStart}
+        onPrewarm={speechInput.prewarm}
+        onStop={() => void speechInput.stop()}
+        onCancel={() => speechInput.cancel()}
+        onSkipPostProcessing={() => speechInput.skipPostProcessing()}
+      />
+    ) : null;
   const speechControls =
     showMic || speechInput.state.phase === "error" ? (
       <>
@@ -2668,23 +2686,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           onCancelDownload={() => void speechInput.setup.cancelDownload()}
           onSkipPostProcessing={() => speechInput.skipPostProcessing()}
         />
-        {showMic ? (
-          <ComposerSpeechControls
-            floatingStatus
-            download={speechDownload}
-            state={speechInput.state}
-            shortcutLabel={dictationShortcutLabel}
-            rawAudio={speechInput.rawAudio}
-            disabled={micDisabled || speechInput.busyElsewhere}
-            onStart={() => void speechInput.start()}
-            onPrewarm={speechInput.prewarm}
-            onStop={() => void speechInput.stop()}
-            onCancel={() => speechInput.cancel()}
-            onSkipPostProcessing={() => speechInput.skipPostProcessing()}
-          />
-        ) : null}
+        {speechMic(() => void speechInput.start())}
       </>
     ) : null;
+  const hidesCollapsedFooter =
+    isComposerCollapsedMobile &&
+    speechInput.state.phase === "idle" &&
+    // A model download reports in this footer, and its failure opens the setup dialog from it.
+    speechDownload === null &&
+    !speechInput.setup.open;
 
   const resolveActiveComposerTrigger = (): {
     snapshot: { value: string; cursor: number; expandedCursor: number };
@@ -5308,6 +5318,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   )}
                 </button>
                 {collapsedComposerImagePreviews}
+                {hidesCollapsedFooter
+                  ? speechMic(() => {
+                      // Expands without focusing the editor, so no keyboard covers the recording.
+                      setIsComposerFocused(true);
+                      void speechInput.start();
+                    })
+                  : null}
                 <CollapsedComposerStopAction
                   key={`${environmentId}:${activeThreadId ?? "new"}`}
                   canOperateThread={canOperateThread}
@@ -5604,11 +5621,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               message={providerInputSubmissionError?.message ?? composerSubmissionError}
             />
 
-            {isComposerCollapsedMobile &&
-            speechInput.state.phase === "idle" &&
-            // A model download reports in this footer, and its failure opens the setup dialog from it.
-            speechDownload === null &&
-            !speechInput.setup.open ? null : (
+            {hidesCollapsedFooter ? null : (
               <div
                 data-chat-composer-footer="true"
                 className={cn(
@@ -5693,6 +5706,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     <VoiceInputSetup
                       environmentId={speechInput.transcriptionEnvironmentId}
                       open={speechInput.setup.open}
+                      choosing={speechInput.setup.choosing}
+                      onChooseDestination={chooseSpeechDestination}
                       step={speechInput.setup.step}
                       status={speechInput.status}
                       model={speechInput.setup.model}

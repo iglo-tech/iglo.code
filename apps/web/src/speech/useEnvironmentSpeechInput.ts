@@ -42,11 +42,10 @@ import { toastManager } from "../components/ui/toast";
 import {
   getClientSettings,
   readEnvironmentSettings,
-  useClientSettingsHydrated,
+  useSharedPreferencesReady,
 } from "../hooks/useSettings";
 import { useIsClientHostEnvironment } from "../state/clientHostEnvironment";
-import { usePrimaryEnvironmentId } from "../state/environments";
-import { environmentPresentations } from "../state/presentation";
+import { environmentPresentations, environmentUnreachableAtom } from "../state/presentation";
 import { useEnvironmentScope, usePreparedConnection } from "../state/session";
 import { useAppleSpeechLocales } from "./appleSpeech";
 import { preferredSpeechLanguages } from "./preferredSpeechLanguages";
@@ -56,6 +55,7 @@ import {
   chooseAudioDestination,
   useAudioChoice,
   useRawAudioChoice,
+  useRawAudioHintSeen,
 } from "./voiceConsent";
 import {
   IDLE_VOICE_STATE,
@@ -74,6 +74,8 @@ const NULL_PRESENTATION_ATOM = Atom.make<BaseEnvironmentPresentation | null>(nul
 
 const INITIAL_SETUP = {
   open: false,
+  /** The dialog asks which machine transcribes before any model setup. */
+  choosing: false,
   step: 0,
   model: null as EnvironmentSpeechModel | null,
   language: null as string | null,
@@ -86,7 +88,7 @@ const INITIAL_SETUP = {
 
 // Every mounted editor shares one status probe per destination; starting a recording refreshes it.
 const statusProbes = new WeakMap<PreparedConnection, Promise<EnvironmentSpeechStatus>>();
-function probeSpeechStatus(prepared: PreparedConnection, refresh = false) {
+export function probeSpeechStatus(prepared: PreparedConnection, refresh = false) {
   const cached = refresh ? undefined : statusProbes.get(prepared);
   if (cached) return cached;
   const probe = runEnvironmentSpeech(getEnvironmentSpeechStatus(prepared));
@@ -127,8 +129,8 @@ type HookInput = {
   /** `disabled` may only mean the connection is down, which must not end a recording. */
   readonly disconnected?: boolean | undefined;
   /**
-   * Until a destination is chosen, voice input is offered and its first gesture opens Voice
-   * settings. False hides it instead, for editors whose draft would not survive the navigation.
+   * Until a destination is chosen, voice input is offered and its first gesture asks for one in
+   * `VoiceInputSetup`. False hides it instead, for small editors that leave setup to the composer.
    */
   readonly offerSetup?: boolean | undefined;
   /** The editor shows a first-use model download beside its mic, so setup skips the dialog. */
@@ -160,22 +162,19 @@ type HookInput = {
 };
 
 /**
- * Dictation audio leaves this device only for the environment the person chose, and the
- * recording is abandoned the moment that choice changes. Apple Speech ("device") and
- * `localDefaultEnvironmentId`, the environment on this same machine, keep audio on the device;
- * the latter becomes a grant only on a mic press.
+ * Dictation audio leaves this device only for the destination the person chose, once for all their
+ * clients, and the recording is abandoned the moment that choice changes. A client that cannot use
+ * the destination reports it as `unavailable`: never another one, which nobody chose.
  */
 export function useVoiceTranscriptionDestination() {
   const gt = useGT();
-  const hydrated = useClientSettingsHydrated();
+  const ready = useSharedPreferencesReady();
   const choice = useAudioChoice();
-  const grant = choice === "off" ? null : choice;
+  const grant = ready && choice !== "off" ? choice : null;
   const appleSpeechAvailable = useAppleSpeechLocales().length > 0;
-  const device = hydrated && grant?.destination.kind === "device";
+  const device = grant?.destination.kind === "device";
   const environmentId =
-    hydrated && grant && grant.destination.kind !== "device"
-      ? grant.destination.environmentId
-      : null;
+    grant && grant.destination.kind !== "device" ? grant.destination.environmentId : null;
   const environmentPresentationAtom =
     environmentId === null
       ? NULL_PRESENTATION_ATOM
@@ -187,16 +186,8 @@ export function useVoiceTranscriptionDestination() {
   const disconnected = useAtomValue(environmentPresentationAtom, (presentation) =>
     voiceDestinationDisconnected(presentation?.connection.phase),
   );
+  const unlinked = useAtomValue(environmentUnreachableAtom(environmentId));
   const clientHost = useIsClientHostEnvironment(environmentId);
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const primaryIsClientHost = useIsClientHostEnvironment(primaryEnvironmentId);
-  const primaryTranscribes = useAtomValue(
-    primaryEnvironmentId === null
-      ? NULL_PRESENTATION_ATOM
-      : environmentPresentations.presentationAtom(primaryEnvironmentId),
-    (presentation) =>
-      presentation?.serverConfig?.environment.capabilities.voiceTranscription === true,
-  );
   const connection = Option.getOrNull(usePreparedConnection(environmentId));
   const canDictate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const cloud = grant?.destination.kind === "cloud" ? grant.destination : undefined;
@@ -209,11 +200,16 @@ export function useVoiceTranscriptionDestination() {
         provider ? "cloudVoiceTranscription" : "voiceTranscription"
       ] === true,
   );
+  const unavailable =
+    device && !appleSpeechAvailable
+      ? { reason: "device" as const }
+      : disconnected && environmentLabel !== null
+        ? { reason: "disconnected" as const, label: environmentLabel }
+        : unlinked
+          ? { reason: "unlinked" as const }
+          : null;
   return {
-    ...(hydrated && choice === null ? { offerFirstRunSetup: true } : {}),
-    ...(hydrated && choice === null && primaryIsClientHost && primaryTranscribes
-      ? { localDefaultEnvironmentId: primaryEnvironmentId }
-      : {}),
+    ...(ready && choice === null ? { offerFirstRunSetup: true } : {}),
     // The chosen environment runs on this machine.
     ...(clientHost ? { clientHost: true } : {}),
     environmentId,
@@ -227,8 +223,7 @@ export function useVoiceTranscriptionDestination() {
         ? gt`${{ provider: CLOUD_SPEECH_LABELS[provider] }} via ${{ environment: environmentLabel }}`
         : environmentLabel,
     prepared: supported && canDictate ? connection : null,
-    // Names the chosen environment while it is out of reach.
-    ...(disconnected && environmentLabel !== null ? { disconnectedLabel: environmentLabel } : {}),
+    ...(unavailable ? { unavailable } : {}),
   };
 }
 
@@ -238,7 +233,8 @@ const selectLevel = (activity: VoiceInputSessionActivity) => activity.level;
 export function useEnvironmentSpeechInput(input: HookInput) {
   const m = useStableCallback(useMessages());
   const navigate = useNavigate();
-  const [rawAudioChoice, setRawAudioChoice] = useRawAudioChoice();
+  const rawAudioChoice = useRawAudioChoice();
+  const [rawAudioHintSeen, setRawAudioHintSeen] = useRawAudioHintSeen();
   const destination = useVoiceTranscriptionDestination();
   const prepared = destination.prepared;
   const onDevice = destination.onDevice === true;
@@ -619,6 +615,20 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     },
   );
 
+  // Choosing a machine is the consent. Recording starts once the grant's session exists, and the
+  // returned promise waits for it so a held shortcut's release still lands after preparation.
+  const grantAndStart = useStableCallback((environmentId: EnvironmentId) => {
+    dropGrantedPress();
+    return new Promise<void>((settle) => {
+      const press = { owner: latestRef.current.input.ownerKey, settle };
+      grantedPressRef.current = press;
+      window.setTimeout(() => {
+        if (grantedPressRef.current === press) dropGrantedPress();
+      }, GRANT_RESUME_WINDOW_MS);
+      chooseAudioDestination({ kind: "environment", environmentId });
+    });
+  });
+
   const start = useStableCallback(async () => {
     if (session && voiceInputBlocksSubmission(session.state)) return;
     if (retryingDictation) {
@@ -626,16 +636,25 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       if (!input.disabled) await session?.start(createTarget());
       return;
     }
-    if (!rawAudio && destination.disconnectedLabel !== undefined) {
+    if (!rawAudio && destination.unavailable) {
       // Never another machine: that would send audio somewhere the person did not choose.
       // Shown even while disabled: a thread on that same machine disables its composer.
+      const { unavailable } = destination;
       const notice = toastManager.add({
-        id: "voice-destination-disconnected",
+        id: "voice-destination-unavailable",
         type: "error",
-        title: m(msg`${{ environment: destination.disconnectedLabel }} is not connected.`),
-        description: m(
-          msg("Reconnect it, or choose another place to transcribe in Voice settings."),
-        ),
+        title:
+          unavailable.reason === "device"
+            ? m(msg("Dictation uses Apple Speech, which is not available here."))
+            : unavailable.reason === "unlinked"
+              ? m(msg("The machine you chose for dictation is not linked here."))
+              : m(msg`${{ environment: unavailable.label }} is not connected.`),
+        description:
+          unavailable.reason === "device"
+            ? m(msg("Choose another place to transcribe in Voice settings."))
+            : unavailable.reason === "unlinked"
+              ? m(msg("Link it, or choose another place to transcribe in Voice settings."))
+              : m(msg("Reconnect it, or choose another place to transcribe in Voice settings.")),
         actionProps: {
           children: m(msg("Voice settings")),
           onClick: () => {
@@ -658,29 +677,13 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       return;
     }
     if (!grantId) {
-      if (destination.localDefaultEnvironmentId) {
-        // This press is the consent: the audio stays on this machine. Recording starts once the
-        // grant's session exists, and the returned promise waits for it so a held shortcut's
-        // release still lands after preparation.
-        const environmentId = destination.localDefaultEnvironmentId;
-        dropGrantedPress();
-        await new Promise<void>((settle) => {
-          const press = { owner: latestRef.current.input.ownerKey, settle };
-          grantedPressRef.current = press;
-          window.setTimeout(() => {
-            if (grantedPressRef.current === press) dropGrantedPress();
-          }, GRANT_RESUME_WINDOW_MS);
-          chooseAudioDestination({ kind: "environment", environmentId });
-        });
-        return;
-      }
       if (destination.offerFirstRunSetup && latestRef.current.input.offerSetup !== false)
-        await navigate({ to: "/settings/voice", hash: "voice-transcription-destination" });
+        setSetup({ ...INITIAL_SETUP, open: true, choosing: true });
       return;
     }
     if (!destinationSession) return;
-    if (rawAudioChoice === null && input.acceptsAudio) {
-      setRawAudioChoice(false);
+    if (rawAudioChoice === null && !rawAudioHintSeen && input.acceptsAudio) {
+      setRawAudioHintSeen(true);
       toastManager.add({
         type: "info",
         title: m(msg("This model accepts audio. You can turn on raw audio in Voice settings.")),
@@ -774,10 +777,9 @@ export function useEnvironmentSpeechInput(input: HookInput) {
 
   const destinationReady =
     grantId === null
-      ? Boolean(destination.localDefaultEnvironmentId) ||
-        (Boolean(destination.offerFirstRunSetup) && input.offerSetup !== false)
+      ? Boolean(destination.offerFirstRunSetup) && input.offerSetup !== false
       : onDevice ||
-        destination.disconnectedLabel !== undefined ||
+        destination.unavailable !== undefined ||
         (prepared !== null &&
           (cloudProvider !== undefined ||
             (status?.prepared === prepared && status.value?.supported !== false)));
@@ -792,9 +794,9 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     status: currentStatus,
     transcriptionEnvironmentId: destination.environmentId,
     transcriptionEnvironmentLabel: destination.label,
-    /** A press only explains that the chosen machine is not connected; it never records. */
-    ...(!rawAudio && !retryingDictation && destination.disconnectedLabel !== undefined
-      ? { destinationDisconnected: true }
+    /** A press only explains why the chosen destination cannot be used here; it never records. */
+    ...(!rawAudio && !retryingDictation && destination.unavailable
+      ? { destinationUnavailable: true }
       : {}),
     setup: {
       ...setupState,
@@ -810,6 +812,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
                 ++startRequestRef.current,
               )
           : null,
+      chooseDestination: grantAndStart,
       download: downloadSetupModel,
       cancelDownload: cancelSetupDownload,
       startRecording: async () => {

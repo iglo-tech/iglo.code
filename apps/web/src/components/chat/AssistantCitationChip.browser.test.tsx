@@ -1,5 +1,6 @@
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,
@@ -16,6 +17,7 @@ import {
   ComposerPromptEditorTiptap,
   type ComposerPromptEditorHandle,
 } from "../ComposerPromptEditorTiptap";
+import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { ComposerContextActionsContext } from "../composerContextActions";
 import { chooseAudioDestination } from "../../speech/voiceConsent";
 import { HiddenThreadContext } from "./backgroundThread";
@@ -138,6 +140,7 @@ const citation = {
 
 // The mocked source observer is shared, so every test starts by resetting it.
 function setup() {
+  __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
   mocks.observeSource.mockReset().mockReturnValue(mocks.dispose);
   mocks.dispose.mockClear();
   mocks.transcript = null;

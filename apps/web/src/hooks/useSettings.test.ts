@@ -1,9 +1,13 @@
+import * as runtime from "@t3tools/client-runtime/state/runtime";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   DEFAULT_SERVER_SETTINGS,
   DEFAULT_CLIENT_SETTINGS,
   type ClientSettings,
   type ServerSettings,
+  type ServerSettingsPatch,
 } from "@t3tools/contracts/settings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import * as Atom from "effect/reactivity/Atom";
@@ -18,6 +22,10 @@ vi.mock("~/localApi", () => ({
   ensureLocalApi: () => ({ persistence: persistenceMocks }),
 }));
 
+vi.mock(import("@t3tools/client-runtime/state/runtime"), { spy: true });
+
+vi.mock(import("../clientPersistenceStorage"), { spy: true });
+
 vi.mock(import("../state/primaryEnvironment"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const { EnvironmentId } = await import("@t3tools/contracts/baseSchemas");
@@ -27,6 +35,7 @@ vi.mock(import("../state/primaryEnvironment"), async (original) => {
   };
 });
 
+import * as clientPersistence from "../clientPersistenceStorage";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { serverEnvironment } from "../state/server";
 import { environmentSession } from "../state/session";
@@ -45,6 +54,9 @@ import {
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 
 beforeEach(() => {
+  vi.mocked(clientPersistence.clearMigratedClientSettings)
+    .mockReset()
+    .mockImplementation(() => {});
   persistenceMocks.getClientSettings.mockReset().mockResolvedValue(null);
   persistenceMocks.setClientSettings.mockReset().mockResolvedValue(undefined);
   __resetClientSettingsPersistenceForTests();
@@ -93,6 +105,86 @@ it("follows primary server pushes without echoing preferences back into browser 
   } finally {
     stop();
   }
+});
+
+describe("shared voice choice", () => {
+  const picked = {
+    id: "grant",
+    destination: { kind: "environment" as const, environmentId: EnvironmentId.make("workhorse") },
+  };
+  const drain = () =>
+    persistClientSettingsUpdate(
+      (current) => current,
+      async () => {},
+    );
+
+  function openClient(shared: NonNullable<ServerSettings["clientPreferences"]>) {
+    const server = Atom.make<ServerSettings>({
+      ...DEFAULT_SERVER_SETTINGS,
+      clientPreferences: shared,
+    });
+    vi.spyOn(serverEnvironment, "settingsValueAtom").mockReturnValue(server);
+    vi.spyOn(environmentSession, "sessionStateAtom").mockReturnValue(
+      Atom.make(
+        AsyncResult.success({ authenticated: true, scopes: [AuthSettingsWriteScope] } as never),
+      ),
+    );
+    const send = vi
+      .spyOn(runtime, "runAtomCommand")
+      .mockImplementation(async (_registry, _command, request) => {
+        const { patch } = (request as { input: { patch: ServerSettingsPatch } }).input;
+        const next = applyServerSettingsPatch(appAtomRegistry.get(server), patch);
+        appAtomRegistry.set(server, next);
+        return AsyncResult.success(next) as never;
+      });
+    // The sync source reads its atoms through the spies above only when it is computed again.
+    appAtomRegistry.reset();
+    return { server, send, [Symbol.dispose]: startClientPreferencesSync() };
+  }
+
+  it("applies a choice and Off from another client without writing anything back", async () => {
+    using client = openClient({ voiceAudioChoice: picked });
+    await drain();
+    expect(getClientSettings().voiceAudioChoice).toEqual(picked);
+    appAtomRegistry.set(client.server, {
+      ...DEFAULT_SERVER_SETTINGS,
+      clientPreferences: { voiceAudioChoice: "off" },
+    });
+    await drain();
+    expect(getClientSettings().voiceAudioChoice).toBe("off");
+    expect(client.send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["adopts it when none is shared", {}, picked],
+    ["keeps the shared one", { voiceAudioChoice: "off" as const }, "off"],
+  ])("a browser with its own older choice %s", async (_, shared, expected) => {
+    persistenceMocks.getClientSettings.mockResolvedValue({
+      ...DEFAULT_CLIENT_SETTINGS,
+      voiceAudioChoice: picked,
+    });
+    using client = openClient(shared);
+    await drain();
+    expect(client.send.mock.calls[0]?.[2]).toMatchObject({
+      input: { patch: { importClientPreferences: { voiceAudioChoice: picked } } },
+    });
+    expect(getClientSettings().voiceAudioChoice).toEqual(expected);
+    expect(clientPersistence.clearMigratedClientSettings).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a browser's own choice while an older server cannot store it", async () => {
+    persistenceMocks.getClientSettings.mockResolvedValue({
+      ...DEFAULT_CLIENT_SETTINGS,
+      voiceAudioChoice: picked,
+    });
+    using client = openClient({});
+    client.send.mockResolvedValue(
+      AsyncResult.success({ ...DEFAULT_SERVER_SETTINGS, clientPreferences: {} }) as never,
+    );
+    await drain();
+    expect(client.send).toHaveBeenCalledOnce();
+    expect(clientPersistence.clearMigratedClientSettings).not.toHaveBeenCalled();
+  });
 });
 
 describe("client settings hydration", () => {

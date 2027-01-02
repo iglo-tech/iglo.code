@@ -4,7 +4,11 @@ Press the microphone or `mod+shift+d`. Dictation also works in comments, annotat
 
 ## Choose where audio goes
 
-Nothing is sent until you choose a destination in **Settings → Voice → Transcribe with**. The choice is saved per device. Choose **Off** to stop.
+No audio is sent until you choose a destination. The first press of the microphone asks which connected machine should transcribe, with machines that are ready to use listed first. Recording starts once you pick one.
+
+You choose once. All your devices and machines that share settings use the same destination, raw audio and transcript cleanup choices. Change the destination in **Settings → Voice → Transcribe with**, or choose **Off** there to hide the microphone everywhere. Microphone priority stays with each machine.
+
+If a device can't use the destination, the microphone stays and a message says why. Nothing is recorded or sent elsewhere. This happens when the chosen machine is offline or not linked on that device, or when you chose Apple Speech and the device doesn't have it.
 
 - **Connected environment**. Select the machine and download a model there. The host discards audio after transcription and won't silently switch hosts. M4A needs FFmpeg on the host's `PATH`.
 - **Cloud**. Configure a key or [secret](./secrets.md) on the environment. It forwards audio to OpenAI, Grok, OpenRouter or ElevenLabs. Anyone with dictation access to the environment can use the key. iglo.code asks OpenRouter for zero data retention, but your account can allow safety retention.

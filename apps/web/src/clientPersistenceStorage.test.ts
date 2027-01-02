@@ -83,6 +83,35 @@ describe("clientPersistenceStorage", () => {
     expect(readBrowserClientSettings()).toEqual(chosen);
   });
 
+  it.each([
+    ["a destination", { id: "a", destination: { kind: "device" } }, "a"],
+    ["Off", "off", "off"],
+    [
+      "a cloud provider whose key was saved",
+      { pending: { id: "b", destination: { kind: "device" } }, previous: "off" },
+      "b",
+    ],
+    [
+      "a cloud provider whose key was never saved",
+      { pending: { id: "c", destination: { kind: "device" } }, previous: "off" },
+      "off",
+    ],
+  ])("reads the voice choice this browser kept to itself: %s", async (_, legacy, expected) => {
+    const { localStorage } = getTestWindow();
+    localStorage.setItem("t3code:voice-audio-grant:v1", JSON.stringify(legacy));
+    localStorage.setItem("t3code:voice-audio-grant:v1:saved:b", "true");
+    localStorage.setItem("t3code:voice-raw-audio:v1", "true");
+    const { clearMigratedClientSettings, readBrowserClientSettings } =
+      await import("./clientPersistenceStorage");
+
+    const settings = readBrowserClientSettings();
+    const choice = settings?.voiceAudioChoice;
+    expect(choice === "off" ? choice : choice?.id).toBe(expected);
+    expect(settings).toMatchObject({ voiceRawAudio: true, voiceCleanupGrant: null });
+    clearMigratedClientSettings();
+    expect(readBrowserClientSettings()).toBeNull();
+  });
+
   it("starts a browser without saved settings from the fork defaults", async () => {
     const testWindow = getTestWindow();
     const { readBrowserClientSettings } = await import("./clientPersistenceStorage");

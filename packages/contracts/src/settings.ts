@@ -442,7 +442,7 @@ export const VoiceMicrophoneEntry = Schema.Union([
 export type VoiceMicrophoneEntry = typeof VoiceMicrophoneEntry.Type;
 
 /**
- * Where this device sends microphone audio. A cloud grant names the forwarding environment and
+ * Where microphone audio goes. A cloud grant names the forwarding environment and
  * the provider; an OpenRouter grant also names the exact model, since OpenRouter has no default.
  */
 export const VoiceTranscriptionDestination = Schema.Union([
@@ -460,6 +460,27 @@ export const VoiceTranscriptionDestination = Schema.Union([
   }),
 ]);
 export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination.Type;
+
+// "device" is Apple Speech, which only some clients have. The others say so and record nothing.
+export const VoiceAudioDestination = Schema.Union([
+  VoiceTranscriptionDestination,
+  Schema.Struct({ kind: Schema.Literal("device") }),
+]);
+export type VoiceAudioDestination = typeof VoiceAudioDestination.Type;
+
+/** Each act of choosing gets a new id, which ends recordings started under the previous one. */
+export const VoiceAudioGrant = Schema.Struct({
+  id: Schema.String,
+  destination: VoiceAudioDestination,
+});
+export type VoiceAudioGrant = typeof VoiceAudioGrant.Type;
+
+/** Null until a destination is chosen; "off" once voice input was switched off. */
+export const VoiceAudioChoice = Schema.Union([
+  Schema.NullOr(VoiceAudioGrant),
+  Schema.Literal("off"),
+]);
+export type VoiceAudioChoice = typeof VoiceAudioChoice.Type;
 
 export const TelemetryTier = Schema.Literals(["off", "minimal", "full"]);
 export type TelemetryTier = typeof TelemetryTier.Type;
@@ -725,6 +746,16 @@ export const ClientSettingsSchema = Schema.Struct({
   // Device-local microphone order. Recording uses the first connected entry.
   voiceMicrophones: Schema.Array(VoiceMicrophoneEntry).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+  /** One consent for every client: no audio is sent anywhere until the person picks a destination. */
+  voiceAudioChoice: VoiceAudioChoice.pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  /** Null until chosen. Attaches recordings instead of transcribing them. */
+  voiceRawAudio: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** The id of the consent to clean up transcripts; null is off. */
+  voiceCleanupGrant: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   voiceShortcutMode: VoiceShortcutMode.pipe(Schema.withDecodingDefault(Effect.succeed("auto"))),
   readAloud: ReadAloudPreference,

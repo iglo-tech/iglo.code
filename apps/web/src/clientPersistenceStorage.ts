@@ -18,6 +18,7 @@ import {
   removeLocalStorageItem,
 } from "./hooks/useLocalStorage";
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "./appearanceFonts";
+import { clearLegacyVoiceChoices, readLegacyVoiceChoices } from "./speech/legacyVoiceChoices";
 
 const RESIZE_IMAGE_ATTACHMENTS_KEY = "t3code.resizeImageAttachments";
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";
@@ -55,9 +56,16 @@ export function readBrowserClientSettings(): ClientSettings | null {
     true,
     Schema.Boolean,
   );
+  const voice = readLegacyVoiceChoices();
   const saved =
-    advancedTypography || !resizeImageAttachments
-      ? { ...(stored ?? DEFAULT_CLIENT_SETTINGS), advancedTypography, resizeImageAttachments }
+    advancedTypography || !resizeImageAttachments || Object.keys(voice).length > 0
+      ? {
+          ...(stored ?? DEFAULT_CLIENT_SETTINGS),
+          advancedTypography: advancedTypography || (stored?.advancedTypography ?? false),
+          resizeImageAttachments:
+            resizeImageAttachments && (stored ?? DEFAULT_CLIENT_SETTINGS).resizeImageAttachments,
+          ...voice,
+        }
       : stored;
   const appliedVersion = readForkClientDefaultsVersion();
   if (appliedVersion >= FORK_CLIENT_DEFAULTS_VERSION) {
@@ -87,6 +95,7 @@ export function writeBrowserClientSettings(settings: ClientSettings): void {
   setLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, settings, ClientSettingsSchema);
   removeLocalStorageItem(TYPOGRAPHY_ADVANCED_STORAGE_KEY);
   removeLocalStorageItem(RESIZE_IMAGE_ATTACHMENTS_KEY);
+  clearLegacyVoiceChoices();
 }
 
 /** Storage events fire only for other tabs' writes; a null key means storage was cleared. */
@@ -108,4 +117,5 @@ export function clearMigratedClientSettings(): void {
   removeLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY);
   removeLocalStorageItem(TYPOGRAPHY_ADVANCED_STORAGE_KEY);
   removeLocalStorageItem(RESIZE_IMAGE_ATTACHMENTS_KEY);
+  clearLegacyVoiceChoices();
 }

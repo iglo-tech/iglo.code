@@ -218,6 +218,7 @@ function refreshClientSettingsFromOtherTab(): void {
 let preferenceHost: EnvironmentId | null = null;
 let confirmedPreferences: ClientSettingsPatch = {};
 let sessionPreferences: ClientSettingsPatch = {};
+let serverPreferencesApplied = false;
 
 function changedPreferences(before: ClientSettings, after: ClientSettings): ClientSettingsPatch {
   return Object.fromEntries(
@@ -264,6 +265,10 @@ function applyPreferences(preferences: ClientSettingsPatch) {
   }
   const published = withQueuedClientSettingsPatches(next);
   if (!Equal.equals(clientSettingsSnapshot, published)) replaceClientSettingsSnapshot(published);
+  if (!serverPreferencesApplied) {
+    serverPreferencesApplied = true;
+    emitClientSettingsHydrationChange();
+  }
 }
 
 const preferencesSource = Atom.make((get) => {
@@ -285,6 +290,27 @@ const preferencesSource = Atom.make((get) => {
     writable: sessionHasScope(session, AuthSettingsWriteScope),
   };
 }).pipe(Atom.withEquality(Equal.equals));
+
+const serverWithoutPreferencesAtom = Atom.make((get) => {
+  const environmentId = get(primaryEnvironmentIdAtom);
+  const settings = environmentId && get(serverEnvironment.settingsValueAtom(environmentId));
+  return Boolean(settings && !settings.clientPreferences);
+});
+
+/**
+ * False until the preferences shared through the server are in effect. Hydration alone can still
+ * show this browser's defaults, which must not pass for "nothing was ever chosen".
+ */
+export function useSharedPreferencesReady(): boolean {
+  const hydrated = useClientSettingsHydrated();
+  const unsupported = useAtomValue(serverWithoutPreferencesAtom);
+  const applied = useSyncExternalStore(
+    subscribeClientSettingsHydration,
+    () => serverPreferencesApplied,
+    () => false,
+  );
+  return hydrated && (applied || unsupported);
+}
 
 export function startClientPreferencesSync() {
   let imported = false;
@@ -326,7 +352,9 @@ export function startClientPreferencesSync() {
                 : await savePreferences(source.environmentId, { importClientPreferences: patch });
             if (confirmed) {
               preferences = confirmed;
-              if (saved) clearMigratedClientSettings();
+              // A server from before a preference existed drops it, so this browser keeps its copy.
+              if (saved && Object.keys(patch).every((key) => key in confirmed))
+                clearMigratedClientSettings();
             }
           }
           imported = true;
@@ -347,6 +375,7 @@ export function startClientPreferencesSync() {
     preferenceHost = null;
     confirmedPreferences = {};
     sessionPreferences = {};
+    serverPreferencesApplied = false;
   };
 }
 
@@ -896,6 +925,7 @@ export function __resetClientSettingsPersistenceForTests(): void {
   preferenceHost = null;
   confirmedPreferences = {};
   sessionPreferences = {};
+  serverPreferencesApplied = false;
   clientSettingsHydrationGeneration += 1;
   clientSettingsSnapshot = DEFAULT_CLIENT_SETTINGS;
   clientSettingsHydrationStatus = "pending";
@@ -912,6 +942,7 @@ export function __resetClientSettingsPersistenceForTests(): void {
 export function __setClientSettingsForTests(settings: ClientSettings): void {
   clientSettingsHydrationGeneration += 1;
   clientSettingsSnapshot = settings;
+  serverPreferencesApplied = true;
   clientSettingsHydrationStatus = "ready";
   clientSettingsHydrationPromise = null;
 }
