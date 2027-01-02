@@ -1,7 +1,8 @@
 import { historicalMessage } from "@t3tools/provider-core/server/handoffBudget";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import type { RunId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, type RunId } from "@t3tools/contracts/baseSchemas";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { instanceHubs } from "@t3tools/shared/usageLimits";
@@ -12,7 +13,12 @@ import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 import * as DelegateLaunches from "./DelegateLaunches.ts";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
+import {
+  IDLE_COMPACTION_TEXT,
+  isCompactionCommandMessage,
+  isListedThreadLineage,
+  type OrchestrationV2DomainEvent,
+} from "@t3tools/contracts/orchestrationV2";
 import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import { forkParked } from "../serverActivation.ts";
@@ -29,6 +35,8 @@ import {
   failedAt,
   MAX_OVERDUE_ARM_MS,
   limitRecoveryCommand,
+  limitCompactionMessageId,
+  isLimitCompaction,
   continuationSource,
   quotaRetryTime,
   snapshotRefusalProbe,
@@ -71,6 +79,58 @@ const makeSweep = Effect.gen(function* () {
     }
     return false;
   });
+  // Each refused `/compact` is repeated once; a repeat that fails too takes the ordinary recovery.
+  const repeatedCompactions = new Set<RunId>();
+  const compactWithoutMainModel = Effect.fn("UsageLimitRecoveryWorker.compactWithoutMainModel")(
+    function* (
+      candidate: ProjectionStore.ProjectionLimitRecoveryCandidate,
+      preferences: Effect.Success<typeof settings.getSettings>,
+      now: DateTime.Utc,
+    ) {
+      const { id: threadId, latestRunId: runId } = candidate;
+      if (
+        runId === null ||
+        repeatedCompactions.has(runId) ||
+        candidate.limitRecovery?.runId === runId ||
+        !isListedThreadLineage(candidate.lineage) ||
+        (candidate.snoozedUntil != null && DateTime.isGreaterThan(candidate.snoozedUntil, now)) ||
+        DateTime.toEpochMillis(now) - DateTime.toEpochMillis(failedAt(candidate)) >
+          MAX_OVERDUE_ARM_MS
+      )
+        return false;
+      const message = yield* projections.getRunMessage(threadId, runId);
+      if (!message || !isCompactionCommandMessage(message) || isLimitCompaction(message))
+        return false;
+      const { projectId } = yield* projections.getThread(threadId);
+      if (!resolveProjectSettings(preferences, projectId).settings.threadCompactionModelSelection)
+        return false;
+      repeatedCompactions.add(runId);
+      const messageId = limitCompactionMessageId(threadId, runId);
+      yield* threads.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`server:${messageId}`),
+        messageId,
+        threadId,
+        text: IDLE_COMPACTION_TEXT,
+        attachments: [],
+        createdBy: "agent",
+        creationSource: "server",
+        // An existing reason, so peers decode it and the orchestrator drops it if busy.
+        idleCompaction: "beforeCacheExpires",
+        dispatchMode: { type: "start_immediately" },
+      });
+      return true;
+    },
+    (effect, { id: threadId }) =>
+      effect.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("orchestration-v2.limit-recovery.compaction-failed", {
+            threadId,
+            cause,
+          }).pipe(Effect.as(false)),
+        ),
+      ),
+  );
   const due = DueHint.make();
   const scope = yield* Effect.scope;
   const providers = Option.getOrUndefined(
@@ -187,10 +247,19 @@ const makeSweep = Effect.gen(function* () {
     for (const runId of refusalBaselines.keys()) {
       if (!activeRefusalRunIds.has(runId)) refusalBaselines.delete(runId);
     }
+    const compactConfigured =
+      preferences.threadCompactionModelSelection !== null ||
+      Object.values(preferences.projectSettingsOverrides).some(
+        (project) => project.threadCompactionModelSelection != null,
+      );
     const waiting = new Set(launches ? yield* launches.waitingInstances : []);
     let nextWake = Infinity;
     let acted = false;
     for (const { thread, model } of candidates) {
+      if (compactConfigured && (yield* compactWithoutMainModel(thread, preferences, now))) {
+        acted = true;
+        continue;
+      }
       const reset = Date.parse(thread.usageLimitResetAt ?? "");
       if (reset > nowMs) nextWake = Math.min(nextWake, reset);
       if (thread.live === "waiting") {
@@ -270,11 +339,6 @@ const makeSweep = Effect.gen(function* () {
     }
     if (sources && refreshOrigins.size)
       yield* (sources.refreshHubs?.(refreshOrigins) ?? sources.refresh).pipe(Effect.forkIn(scope));
-    const compactConfigured =
-      preferences.threadCompactionModelSelection !== null ||
-      Object.values(preferences.projectSettingsOverrides).some(
-        (project) => project.threadCompactionModelSelection != null,
-      );
     const paused = compactConfigured
       ? yield* projections.getLimitRecoveryCandidates({
           now,

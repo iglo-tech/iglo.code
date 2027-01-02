@@ -361,6 +361,8 @@ import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 import {
   continuationSource,
   explicitLimitResume,
+  isLimitCompaction,
+  limitCompactionMessageId,
   limitRecoveryCommand,
   MAX_OVERDUE_ARM_MS,
   resolveLimit,
@@ -10005,8 +10007,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     projection: OrchestrationV2ThreadProjection,
   ) {
     const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-    // Both triggers share the wire marker for older peers. Only the cache timer needs a TTL.
-    if (!isContextLimitCompaction({ ...command, id: command.messageId, role: "user" })) {
+    // All triggers share the wire marker for older peers. Only the cache timer needs a TTL.
+    const message = { ...command, id: command.messageId, role: "user" as const };
+    if (isLimitCompaction(message)) {
+      const refused = latestExecutedRun(projection.runs);
+      return (
+        refused?.status === "failed" &&
+        projection.thread.archivedAt === null &&
+        projection.thread.settledOverride !== "settled" &&
+        refused.providerInstanceId === projection.thread.providerInstanceId &&
+        command.messageId === limitCompactionMessageId(command.threadId, refused.id)
+      );
+    }
+    if (!isContextLimitCompaction(message)) {
       return idleCompactionWindow(projection, nowMs) !== null;
     }
     const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);

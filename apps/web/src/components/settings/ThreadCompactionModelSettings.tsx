@@ -62,7 +62,7 @@ export function ThreadCompactionModelSettings({
       serverScoped
       settingKeys={["threadCompactionModelSelection"]}
       {...setting("thread-compaction-model")}
-      description={gt`Summarizes long threads for compaction and while a provider is rate-limited. Selecting a model allows iglo.code to send conversation text and activity to it. Automatic retry uses native resume when the selected model is on the paused provider instance.`}
+      description={gt`Summarizes long threads for compaction when their prompt cache isn't warm, and while a provider is rate-limited. Selecting a model allows iglo.code to send conversation text and activity to it. Automatic retry uses native resume when the selected model is on the paused provider instance.`}
       resetAction={
         compactionSelection !== null || mixedCompactionModel ? (
           <SettingResetButton

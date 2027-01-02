@@ -934,7 +934,12 @@ current when an authorized change replaces a decision.
   The quota worker schedules preparation alongside its regular sweep. The existing continuation
   owns retries, including workflow-owned continuations. Use the latest persisted root usage for
   the active native session and model to skip generation and rotation when its reported cache
-  expiry is later than the effective retry time. Claude verifies aliases and context-window suffixes
+  expiry is later than the effective retry time. `/compact` follows the same rule at turn start,
+  whoever sent it: on a warm cache the thread's own provider compacts, unless it cannot compact
+  natively or its usage limit is reached. Decide from the reported expiry, never from
+  `idleCompaction`, because context rotation sends that label in any cache state. When the limit
+  refuses a native compaction, the quota worker repeats it once as a `limit-compact:` message that
+  always takes the auxiliary model; a second failure gets the ordinary recovery. Claude verifies aliases and context-window suffixes
   with the scoped catalog and stores the result with the usage sample. Recheck at turn start, even
   with a saved checkpoint. Keep the original delegated brief and corrections, scoped approval
   history and recent result evidence independently of model notes. Count evidence as omitted
@@ -998,7 +1003,8 @@ current when an authorized change replaces a decision.
   command id separate from pre-fix receipts for skipped commands.
   In Orchestrator recheck the ratio and source run for the server's
   `context-compact:` message instead of requiring a warm cache or a token
-  minimum. Keep the expiry check for ordinary idle compactions. The id is what
+  minimum. The `limit-compact:` message only needs the refused run to still be the latest.
+  Keep the expiry check for ordinary idle compactions. The id is what
   `compactionReasonOf` in
   [userMessage.ts](../../../packages/client-runtime/src/userMessage.ts) maps to
   the fork's "near the context limit" labels. Its idle checks mirror
