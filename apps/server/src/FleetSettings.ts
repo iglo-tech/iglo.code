@@ -121,14 +121,14 @@ const chosen = (values: Values): Values =>
   );
 
 const RECORDS = ["client.expandedSections", "client.dismissedNotices"];
-const isRecord = (value: unknown): value is Values =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const changedEntries = (before: unknown, after: unknown): Values =>
-  Object.fromEntries(
-    Object.entries(isRecord(after) ? after : {}).filter(
-      ([id, value]) => !isRecord(before) || before[id] !== value,
-    ),
+const entriesOf = (value: unknown): Values =>
+  typeof value === "object" && value !== null ? { ...value } : {};
+const changedEntries = (before: unknown, after: unknown): Values => {
+  const old = entriesOf(before);
+  return Object.fromEntries(
+    Object.entries(entriesOf(after)).filter(([id, value]) => old[id] !== value),
   );
+};
 
 const merge = Effect.fn("FleetSettings.merge")(function* (
   settings: ServerSettings,
@@ -325,7 +325,7 @@ const make = Effect.gen(function* () {
           const { values: latest = {} } = yield* request({ operation: "read" });
           for (const key of records)
             changes[key] = mergeClientRecord(
-              isRecord(latest[key]) ? latest[key] : undefined,
+              { ...entriesOf(previous[key]), ...entriesOf(latest[key]) },
               changedEntries(previous[key], all[key]),
             );
         }

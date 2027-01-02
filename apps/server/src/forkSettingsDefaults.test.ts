@@ -624,17 +624,24 @@ it.effect("keeps a replaced value when the first exchange with the store is a wr
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect("keeps sections that two linked servers folded at the same time", () =>
+it.effect("keeps sections folded on two linked servers that have not heard of each other", () =>
   Effect.gen(function* () {
     const store = makeFleetStore();
     const { service: first } = yield* startFleetServer(store, "first");
-    const { service: second } = yield* startFleetServer(store, "second");
+    store.setOffline(true);
+    const { service: second } = yield* startFleetServer(store, "second", {
+      clientPreferences: { expandedSections: { settled: false, snoozed: true } },
+    });
+    store.setOffline(false);
     yield* first.updateSettings({ clientPreferences: { expandedSections: { settled: true } } });
-    // Before the second server has heard of the first change.
     const saved = yield* second.updateSettings({
       clientPreferences: { expandedSections: { working: false } },
     });
-    assert.deepEqual(saved.clientPreferences?.expandedSections, { settled: true, working: false });
+    assert.deepEqual(saved.clientPreferences?.expandedSections, {
+      settled: true,
+      snoozed: true,
+      working: false,
+    });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
