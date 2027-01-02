@@ -32,6 +32,10 @@ To require pairing for everyone, turn off **Settings → Sharing & access → Tr
 2. Scan the QR code on your phone or open the link in a browser that can reach the host. To add the host to another iglo.code web app, paste the link into **Settings → Environments → Connect**.
 3. After 30 days of inactivity, pair again. For a lost link, [revoke it and any unknown sessions](#manage-or-revoke-access) before making another.
 
+### Install it as an app
+
+On a phone or tablet, iglo.code offers to install itself when the browser supports it over HTTPS. On iPhone and iPad it shows the **Add to Home Screen** steps instead. If you chose **Not now**, or to install it on a computer, use **Settings → About → Install app**. The row is missing inside the installed app and in browsers that can't install it from the page.
+
 ### Reach one machine several ways
 
 A machine can have more than one HTTPS route, such as its Tailscale name and a public URL. Select the route count under its name in **Settings → Environments** to see, reorder or **Add route**. iglo.code learns a paired machine's Tailscale address by itself. Saved plain-HTTP and SSH routes from older versions are dropped. **Permissions** next to **Routes** shows what your connection can do.

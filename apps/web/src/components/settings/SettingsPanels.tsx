@@ -46,7 +46,7 @@ import { createModelSelection, pickModelSelection } from "@t3tools/shared/model"
 import { resolvePastedPath } from "@t3tools/shared/path";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
-import { HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
+import { APP_BASE_NAME, HOSTED_APP_CHANNEL, HOSTED_APP_CHANNEL_LABEL } from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import {
@@ -74,6 +74,7 @@ import {
 } from "./useScopedSettings";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
+import { useInstallMethod } from "../../hooks/useInstallApp";
 import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
@@ -95,6 +96,7 @@ import {
   resolveThreadDetailsVisibility,
   RESET_THREAD_DETAILS_ITEMS,
 } from "../chat/threadDetailsItems";
+import { installApp } from "../../lib/installApp";
 import { isMacPlatform } from "../../lib/utils";
 import {
   useEnvironmentProvidersIgnoringCheckedAt,
@@ -3051,6 +3053,7 @@ export function AboutSettingsPanel() {
   // The Welcome page sets up this computer, so it needs one.
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const telemetryOff = managedTelemetryOffMessage(primaryPolicy, messages);
+  const installMethod = useInstallMethod();
   return (
     <SettingsPageContainer>
       <SettingsSection {...subsection("about")}>
@@ -3083,6 +3086,23 @@ export function AboutSettingsPanel() {
               description={gt`Current version of the application.`}
             />
           </>
+        )}
+        {installMethod === null ? null : (
+          <SettingsRow
+            {...setting("install-app")}
+            description={
+              installMethod === "share-menu"
+                ? gt`Open your browser's Share menu and choose Add to Home Screen.`
+                : gt`Open ${{ app: APP_BASE_NAME }} like any other app, without the browser around it.`
+            }
+            control={
+              installMethod === "prompt" ? (
+                <Button size="sm" variant="outline" onClick={installApp}>
+                  <T>Install</T>
+                </Button>
+              ) : null
+            }
+          />
         )}
         {primaryEnvironmentId === null ? null : (
           <SettingsRow

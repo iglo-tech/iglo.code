@@ -136,6 +136,9 @@ export const BROWSER_STORAGE = {
   "t3code:version-mismatch-dismissals:v1": notice("version-mismatch"),
   "t3code:connect-onboarding-opt-out:v1": CONNECT,
   "t3code:connect-devices-seen-through": CONNECT,
+  "iglo-code:install-prompt-answered": {
+    technical: "That the install popup was answered here. Every device installs its own copy.",
+  },
   "t3code:codex-cli-notice-dismissals": notice("codex-cli"),
   "t3code:desktop-welcome-sign-in-skipped:v1": CONNECT,
   "t3:chatgpt-sharing-welcome:v1": notice("chatgpt-sharing"),

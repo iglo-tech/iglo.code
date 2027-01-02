@@ -1,7 +1,9 @@
 import { showBootError } from "./lib/bootError";
 import { chunkLoadState, handleChunkLoadErrors } from "./lib/chunkReloadGuard";
+import { captureInstallPrompt } from "./lib/installApp";
 
 handleChunkLoadErrors();
+captureInstallPrompt();
 
 // Safari has no Symbol.dispose, so a lowered `using` finds no disposer there and throws.
 for (const name of ["dispose", "asyncDispose"] as const) {
