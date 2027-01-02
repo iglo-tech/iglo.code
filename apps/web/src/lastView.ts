@@ -2,6 +2,11 @@ import {
   readRememberedPrimary,
   rememberedPrimaryAtStartup,
 } from "./environments/primary/remembered";
+import {
+  getClientSettings,
+  isClientSettingsHydrated,
+  subscribeClientSettings,
+} from "./hooks/useSettings";
 import { hasBrowserDatabases, openBrowserDatabase } from "./browserStorage";
 
 const DATABASE = "iglo-code:last-view:v1";
@@ -19,7 +24,8 @@ const SETTLE_MS = 2_000;
 /** Chromium moves a value over 64 KB to a file, and loses it if the page is being left. */
 const PIECE_LENGTH = 16_000;
 /** They run code, fetch, or draw outside the markup, so only their boxes are kept. */
-const REPLACED = "iframe,object,embed,webview,video,audio,canvas,script,img:not([src^='data:'])";
+const REPLACED =
+  "iframe,object,embed,webview,video,audio,canvas,script,meta,base,img:not([src^='data:'])";
 const ROOT_DATA = ["chatWidth", "diffColorScheme", "htmlPreviewWidth"] as const;
 
 /** Read by the inline script in index.html that shows it, which cannot import this type. */
@@ -30,7 +36,7 @@ interface LastView {
   readonly dark: boolean;
   readonly themeId: string | undefined;
   readonly rootVariables: ReadonlyArray<readonly [name: string, value: string]>;
-  readonly rootData: Record<string, string | undefined>;
+  readonly rootData: Record<string, string>;
   readonly stylesheet: string;
   readonly landmarks: ReadonlyArray<string>;
 }
@@ -70,12 +76,13 @@ function serialize(root: HTMLElement): string {
       continue;
     }
     if (original.scrollTop > 0) element.dataset.scrollTop = String(original.scrollTop);
-    if (!original.closest("svg")) element.removeAttribute("id");
     for (const name of element.getAttributeNames()) {
-      if (name.startsWith("on") || name === "data-testid") element.removeAttribute(name);
+      // React mirrors what is typed into `value`, which can be a password or token.
+      if (name.startsWith("on") || name === "value") element.removeAttribute(name);
     }
+    if (original.localName === "textarea") element.textContent = "";
   }
-  return copy.innerHTML;
+  return copy.outerHTML;
 }
 
 /** `home` is what opening the app at `/` leads to, `last` the chat to come back to. */
@@ -86,6 +93,8 @@ function saveLastView(key: "home" | "last"): void {
   const stylesheet = document.querySelector<HTMLLinkElement>(
     'link[rel="stylesheet"][href*="/assets/"]',
   );
+  // Broadcast mode masks text with code, which a picture is shown without.
+  if (!isClientSettingsHydrated() || getClientSettings().broadcastMode) return;
   if (!database || !root || !isChat(path) || !primary || !stylesheet || isLastViewShown()) return;
   const landmarks = LANDMARKS.filter((selector) => root.querySelector(selector));
   if (!landmarks.includes(LANDMARKS[0]!)) return;
@@ -99,7 +108,7 @@ function saveLastView(key: "home" | "last"): void {
     rootVariables: [...html.style]
       .filter((name) => name.startsWith("--"))
       .map((name) => [name, html.style.getPropertyValue(name)]),
-    rootData: Object.fromEntries(ROOT_DATA.map((name) => [name, html.dataset[name]])),
+    rootData: Object.fromEntries(ROOT_DATA.map((name) => [name, html.dataset[name] ?? ""])),
     stylesheet: stylesheet.href,
     landmarks,
   };
@@ -117,9 +126,11 @@ const isLastViewShown = () => document.getElementById("last-view") !== null;
 
 function hideLastView(): void {
   document.getElementById("last-view")?.remove();
-  // After an update the app brought its own. Otherwise Vite found this one and added none.
-  if (document.querySelector('link[rel="stylesheet"]:not([data-last-view])'))
-    document.querySelector("link[data-last-view]")?.remove();
+}
+
+function forgetLastViews(): void {
+  hideLastView();
+  database?.transaction(STORE, "readwrite").objectStore(STORE).clear();
 }
 
 /** Calls back once the app shows these parts, or has failed to for a while. */
@@ -167,8 +178,12 @@ export function startLastView(): void {
   void views.then((opened) => {
     database = opened;
     // Nobody is signed in here, or this page is about to change who is.
-    if (rememberedPrimaryAtStartup() === null)
-      opened?.transaction(STORE, "readwrite").objectStore(STORE).clear();
+    if (rememberedPrimaryAtStartup() === null) forgetLastViews();
+    const forgetWhileMasking = () => {
+      if (getClientSettings().broadcastMode) forgetLastViews();
+    };
+    subscribeClientSettings(forgetWhileMasking);
+    forgetWhileMasking();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") saveLastView("last");

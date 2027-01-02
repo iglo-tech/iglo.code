@@ -169,7 +169,8 @@ function observeStartup() {
   const check = () => {
     const now = performance.now();
     // The phone layout keeps the thread list in a closed drawer, so presence counts there.
-    if (!marks.lastView && document.getElementById("last-view")) marks.lastView = now;
+    if (!marks.lastView && document.getElementById("last-view")?.style.visibility)
+      marks.lastView = now;
     if (!marks.sidebar && document.querySelector('[data-testid^="sidebar-row"]'))
       marks.sidebar = now;
     if (!marks.thread && shown("[data-timeline-row-id]")) marks.thread = now;

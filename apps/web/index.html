@@ -432,9 +432,11 @@
       #last-view {
         position: fixed;
         inset: 0;
-        contain: strict;
         z-index: 2147483647;
-        background: inherit;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        visibility: hidden;
       }
 
       #boot-shell-card {
@@ -794,38 +796,38 @@
         ) {
           return;
         }
-        const stylesheet = document.createElement("link");
+        const page = document.implementation.createHTMLDocument("");
+        page.documentElement.className = root.className;
+        Object.assign(page.documentElement.dataset, root.dataset, view.rootData);
+        for (const [name, value] of view.rootVariables) {
+          page.documentElement.style.setProperty(name, value);
+        }
+        const stylesheet = page.createElement("link");
         stylesheet.rel = "stylesheet";
         stylesheet.href = view.stylesheet;
-        stylesheet.dataset.lastView = "";
-        const styled = new Promise((resolve, reject) => {
-          stylesheet.onload = resolve;
-          stylesheet.onerror = reject;
+        page.head.append(document.querySelector("style").cloneNode(true), stylesheet);
+        // In a document of its own, or every style change the app makes would restyle it too.
+        const frame = document.createElement("iframe");
+        frame.id = "last-view";
+        frame.inert = true;
+        frame.ariaHidden = "true";
+        // No allow-scripts: nothing in the saved markup can run.
+        frame.setAttribute("sandbox", "allow-same-origin");
+        frame.dataset.landmarks = view.landmarks.join("|");
+        frame.srcdoc = `<!doctype html>${page.documentElement.outerHTML.replace("</body>", () => `${markup.join("")}</body>`)}`;
+        document.body.append(frame);
+        await new Promise((resolve) => {
+          frame.onload = resolve;
+          setTimeout(resolve, 3_000);
         });
-        document.head.append(stylesheet);
-        await styled;
-        // The server answers with this page for a file that an update removed.
-        if (!stylesheet.sheet?.cssRules.length) return stylesheet.remove();
-        if (!document.getElementById("boot-shell")) {
-          // Too late. The app waits for this same file, unless an update gave it another.
-          if (document.querySelector('link[rel="stylesheet"]:not([data-last-view])'))
-            stylesheet.remove();
-          return;
-        }
-        for (const [name, value] of view.rootVariables) root.style.setProperty(name, value);
-        for (const [name, value] of Object.entries(view.rootData)) {
-          if (value !== undefined) root.dataset[name] = value;
-        }
-        const element = document.createElement("div");
-        element.id = "last-view";
-        element.inert = true;
-        element.ariaHidden = "true";
-        element.dataset.landmarks = view.landmarks.join("|");
-        element.innerHTML = markup.join("");
-        document.body.append(element);
-        for (const scrolled of element.querySelectorAll("[data-scroll-top]")) {
+        // The server answers with this page for a stylesheet that an update removed.
+        const isStyled = frame.contentDocument.querySelector("link")?.sheet?.cssRules.length > 0;
+        if (!isStyled || !document.getElementById("boot-shell")) return frame.remove();
+        for (const scrolled of frame.contentDocument.querySelectorAll("[data-scroll-top]")) {
           scrolled.scrollTop = Number(scrolled.dataset.scrollTop);
         }
+        frame.style.visibility = "visible";
+        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
       })().catch(() => undefined);
     </script>
     <script>

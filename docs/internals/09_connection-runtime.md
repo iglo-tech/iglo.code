@@ -31,8 +31,9 @@ The web client has one connection owner per environment in `packages/client-runt
   environment clears its cached threads and unsent drafts.
 - Running the app's code takes a phone seconds, so the page first shows a
   [picture of the last chat](../../apps/web/src/lastView.ts) from an inline script. Only the remembered
-  server may show it, so anything that forgets the server also hides the picture. It holds rendered
-  markup: never let it run code, take input or outlive the first real render.
+  server may show it, so anything that forgets the server also hides the picture. No app code has run
+  yet, so nothing can mask or check what it shows: leave out typed values, and drop it in broadcast mode.
+  It sits in a sandboxed frame because in the page itself every style change of the app restyled it too.
 - There is no service worker on purpose. It would only save the page's own three round trips (0.45 s at
   150 ms each), and the picture is up within a second without it. In return a stale worker could pin an
   old build.
