@@ -20,6 +20,9 @@ type BrowserStorageUse =
   | { readonly window: string };
 
 const DRAFT = { draft: "Not sent yet." };
+const COMPOSER_DRAFT = {
+  draft: "Unsent work. Draft sync brings it to other devices through its own server storage.",
+};
 const RELOAD = { technical: "Carries one action across a reload." };
 const SIZE = { window: "A size in pixels that fits this screen." };
 const OPEN_VIEWS = { window: "Which panels and tabs this window shows for a thread." };
@@ -95,8 +98,8 @@ export const BROWSER_STORAGE = {
   "t3code:terminal-state:v1": OPEN_VIEWS,
   "t3code:closed-views:v2": { window: "Closed views this window can reopen." },
 
-  "t3code:composer-drafts:v1": DRAFT,
-  "t3code:composer-draft-image:v1:*": DRAFT,
+  "t3code:composer-drafts:v1": COMPOSER_DRAFT,
+  "t3code:composer-draft-image:v1:*": COMPOSER_DRAFT,
   "t3code:prompt-stash:v1": DRAFT,
   "t3code:prompt-stash:v2": DRAFT,
   "t3code:voice-recordings": DRAFT,
