@@ -66,9 +66,9 @@ import * as Stream from "effect/Stream";
 
 import { brokenVersionDetail } from "@t3tools/provider-core/server/compatibility";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import {
   structuralProtocolMethod,
@@ -1358,8 +1358,9 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
 
         const mcpSession = yield* mcpSessions.read(input.threadId);
         const hasT3Mcp = mcpSession !== undefined && !connection.external;
+        const captain = McpProviderSession.isCaptainSession(mcpSession);
         const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(
-          hasT3Mcp,
+          hasT3Mcp && !captain,
           mcpSession?.capabilities,
         );
         if (hasT3Mcp) {
@@ -4152,6 +4153,7 @@ export const makeOpenCodeAdapter = Effect.fn("makeOpenCodeAdapter")(function* (
               model: turn.modelSelection.model,
               reasoningEffort: variant,
               runtimePolicy: turn.runtimePolicy,
+              pullRequestLinking: !captain,
             }),
           ]
             .filter(Boolean)

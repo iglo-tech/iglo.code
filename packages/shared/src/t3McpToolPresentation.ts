@@ -101,6 +101,7 @@ export type T3McpToolSummaryAction =
   | "html-render"
   | "send-to-user"
   | "memory"
+  | "status-update"
   | "feedback"
   | "tool-search"
   | "job-run"
@@ -418,6 +419,11 @@ const T3_MCP_TOOL_DEFINITIONS = {
   thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
   thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
   thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
+  captain_thread: tool(["Take over", "Taking over", "Took over", "a thread"], "thread-organize"),
+  captain_thread_give_back: tool(
+    ["Give back", "Giving back", "Gave back", "a thread"],
+    "thread-organize",
+  ),
   thread_group: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
   thread_update: tool(
     ["Update", "Updating", "Updated", "iglo.code thread metadata"],
@@ -501,6 +507,8 @@ const T3_MCP_TOOL_DEFINITIONS = {
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
+  message_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
+  user_status_update: tool(["Update", "Updating", "Updated", "its status"], "status-update"),
   memory_search: tool(["Search", "Searching", "Searched", "project memory"], "memory"),
   memory_get: tool(["Read", "Reading", "Read", "memory passages"], "memory"),
   memory_status: tool(["Check", "Checking", "Checked", "project memory"], "memory"),
@@ -612,6 +620,7 @@ const asSummaryInput = (input: unknown): SummaryInput | undefined =>
 /** Action tools present each call as the single-purpose tool its action replaced. */
 const ACTION_TOOLS: Readonly<Record<string, (action: string) => string | undefined>> = {
   preview_act: (action) => `preview_${action}`,
+  captain_thread: (action) => `captain_thread_${action}`,
   queue: (action) => `queue_${action}`,
   pending_request: (action) => `pending_request_${action}`,
   thread_transfer: (action) =>

@@ -879,6 +879,7 @@ export function Dashboard({
               onCloseSurface={closeRightPanelSurface}
               sideChatParentPanel={{
                 hostRef: previewThreadRef,
+                focusComposer: NOOP,
                 openToolDiff: NOOP,
                 runShellCommand: NOOP,
               }}

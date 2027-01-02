@@ -1584,6 +1584,12 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
       requeuedIfUnread: true,
       end: "completed" as const,
     },
+    {
+      codex: "records it, then fails the request after Stop",
+      recorded: true,
+      rejected: true,
+      end: "interrupted" as const,
+    },
   ])("a steer stays pending until Codex records it: Codex $codex", (scenario) =>
     Effect.gen(function* () {
       const steerMessageId = MessageId.make("message-steer-delivery");
@@ -1644,9 +1650,9 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
           ...("requeuedIfUnread" in scenario ? { requeuedIfUnread: true } : {}),
         })
         .pipe(Effect.exit);
-      assert.equal(Exit.isFailure(steered), scenario.rejected);
+      assert.equal(Exit.isFailure(steered), scenario.rejected && !scenario.recorded);
       assert.equal((yield* turn.awaitTerminal()).status, scenario.end);
-      if (scenario.recorded) {
+      if (scenario.recorded && scenario.end === "completed") {
         const suggestion = yield* harness.awaitEventOf("prompt_suggestion.updated");
         assert.equal(suggestion.runId, turn.runId);
       }

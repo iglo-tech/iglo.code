@@ -65,7 +65,7 @@ export function makeSubagentChildThread(input: {
   readonly creationSource: OrchestrationV2CreationSource;
 }): OrchestrationV2AppThread {
   // The remote parent delegated the parent thread, and an agent launched it, not its subagents.
-  // Nor does a subagent take part in its parent's move, or join its group. iglo.code: a bot's
+  // Nor does a subagent take part in its parent's move, join its group, or speak as its captain. iglo.code: a bot's
   // worker is an ordinary thread, and its parent links it through lineage.
   const {
     delegatedFrom: _delegatedFrom,
@@ -75,6 +75,9 @@ export function makeSubagentChildThread(input: {
     launchedByThreadId: _launchedByThreadId,
     movedFrom: _movedFrom,
     group: _group,
+    captain: _captain,
+    captainEndedAt: _captainEndedAt,
+    takenOver: _takenOver,
     ...inherited
   } = input.parentThread;
   return {

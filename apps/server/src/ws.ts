@@ -3981,6 +3981,7 @@ const layerWsRpc = (
                         ...(input.bot === true ? { bot: true } : {}),
                         workspaceStrategy,
                         ...(input.group === undefined ? {} : { group: input.group }),
+                        ...(input.captain === true ? { captain: true } : {}),
                         ...(input.initialMessage === undefined
                           ? {}
                           : {

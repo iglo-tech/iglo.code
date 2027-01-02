@@ -728,7 +728,9 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   const supportsExposure = "registerMcpServer" in pi && typeof pi.registerMcpServer === "function";
   const directTools = new Set(["orchestrator_capabilities", "delegate_task", "task_status"]);
   const ALIAS_PREFIX = "mcp__iglo_code__";
-  let deferOptionalTools = supportsExposure;
+  // A captain has few tools and must speak through one of them, so all of them load up front.
+  const canDefer = env(piMcpConfig.CAPTAIN_ENV) !== "1";
+  let deferOptionalTools = supportsExposure && canDefer;
   const isDeferred = (name: string) => deferOptionalTools && !directTools.has(name);
   // An alias follows its public tool: gone when --exclude-tools removed it,
   // off while a direct one is off.
@@ -840,7 +842,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   const reconcileDiscovery = (ctx?: Pick<ExtensionContext, "model">) => {
     if (!supportsExposure) return;
     // A disabled or replaced search builtin cannot discover deferred tools.
-    const hasToolSearch = hasBuiltinToolSearch();
+    const hasToolSearch = canDefer && hasBuiltinToolSearch();
     const exposureChanged = deferOptionalTools !== hasToolSearch;
     deferOptionalTools = hasToolSearch;
     if (exposureChanged) registerTools();
@@ -909,6 +911,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
 
   pi.on("before_agent_start", (event, ctx) => {
     reconcileDiscovery(ctx);
+    if (env(piMcpConfig.CAPTAIN_ENV) === "1") return undefined;
     const bot = botInstructions();
     const memory = memoryInstructions();
     const orchestration = pi.getActiveTools().includes("subagent")

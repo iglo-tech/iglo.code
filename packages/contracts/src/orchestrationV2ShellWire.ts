@@ -130,6 +130,7 @@ export const THREAD_SHELL_WIRE_POLICY = {
   botId: "keep",
   launchedByThreadId: "keep",
   group: "keep",
+  captain: "keep",
   toolOverrides: "keep",
   lastResultAt: "null",
   lastVisitedAt: "null",

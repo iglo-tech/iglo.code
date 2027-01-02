@@ -162,15 +162,17 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
       "chat.new": (event) => {
         const groups = readProjectGroups();
         const openGroups = groups.filter((group) => !group.archived);
-        const scopeKeys = resolveSidebarProjectScopeKeys({
-          groups,
-          keys: useUiStateStore.getState().sidebarProjectScopeKeys,
-          settings: selectProjectGroupingSettings(getClientSettings()),
-        });
+        const scopeKeys = new Set(
+          resolveSidebarProjectScopeKeys({
+            groups,
+            keys: useUiStateStore.getState().sidebarProjectScopeKeys,
+            settings: selectProjectGroupingSettings(getClientSettings()),
+          }),
+        );
         const threadContext = readThreadContext();
         const target = resolveNewThreadTarget({
           shiftKey: false,
-          scopedGroups: openGroups.filter((group) => scopeKeys.includes(group.projectKey)),
+          scopedGroups: openGroups.filter((group) => scopeKeys.has(group.projectKey)),
           activeProjectRef: resolveThreadActionProjectRef({
             ...threadContext,
             defaultProjectRef: null,

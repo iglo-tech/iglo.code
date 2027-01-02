@@ -145,6 +145,8 @@ export interface ThreadLaunchInput {
   readonly launchedByThreadId?: ThreadId;
   /** The group a new thread starts in. */
   readonly group?: ThreadGroup;
+  /** Starts a new thread as a captain. */
+  readonly captain?: boolean;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
   /** Durable launch owners can refuse cancellation until its disposition is stored. */
@@ -1938,6 +1940,7 @@ const make = Effect.gen(function* () {
                 ? {}
                 : { launchedByThreadId: input.launchedByThreadId }),
               ...(input.group === undefined ? {} : { group: input.group }),
+              ...(input.captain === true ? { captain: true } : {}),
               ...(input.importedNativeThread === undefined
                 ? {}
                 : { importedNativeThread: input.importedNativeThread }),
