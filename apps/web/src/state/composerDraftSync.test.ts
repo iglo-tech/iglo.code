@@ -5,6 +5,7 @@ import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { expect, it } from "vite-plus/test";
 
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { openDownloadedItem } from "../lib/composerDraftItems";
 import { applySyncedDraft, isBusy, moveCaretWithText, readDrafts } from "./composerDraftSync";
 
 it("gives another device everything a draft holds, and keeps what it cannot open", () => {
@@ -71,6 +72,39 @@ it("gives another device everything a draft holds, and keeps what it cannot open
 
   applySyncedDraft(target, { text: "look", items: [] });
   expect(contentOf(target)).toEqual({ text: "look", items: [] });
+});
+
+it("loads a file from the server that has it after its chat moves to another one", () => {
+  const first = EnvironmentId.make("first");
+  const second = EnvironmentId.make("second");
+  const threadId = ThreadId.make("moving");
+  const draftId = DraftId.make("moving");
+  const store = useComposerDraftStore.getState();
+  store.setProjectDraftThreadId(
+    { environmentId: first, projectId: ProjectId.make("project-1") },
+    draftId,
+    { threadId },
+  );
+  const attachmentId = "pending-00000000-0000-4000-8000-000000000002-txt";
+  const file = {
+    contextId: ComposerContextId.make("file_notes"),
+    kind: "file",
+    label: "notes.txt",
+    data: { name: "notes.txt", mimeType: "text/plain", sizeBytes: 5 },
+  };
+  applySyncedDraft(scopeThreadRef(first, threadId), {
+    text: "read",
+    items: [{ ...file, version: attachmentId, attachmentId }],
+  });
+  const project = { environmentId: second, projectId: ProjectId.make("project-2") };
+  store.setDraftThreadContext(draftId, { projectRef: project });
+  const draft = store.getComposerDraft(draftId)!;
+  expect(draft.awaitedItems).toMatchObject([{ attachmentId, uploadEnvironmentId: first }]);
+  const moved = readDrafts().contents[scopedThreadKey(scopeThreadRef(second, threadId))];
+  expect(moved?.items).toEqual([{ ...file, version: "" }]);
+  const loaded = openDownloadedItem(draft.awaitedItems[0]!, second, new Blob(["hello"]));
+  expect(loaded).toMatchObject({ type: "file", id: "notes", sizeBytes: 5 });
+  expect(loaded).not.toHaveProperty("uploadedAttachmentId");
 });
 
 it("clears a sent new chat before its thread takes over, and not while it still holds text", () => {

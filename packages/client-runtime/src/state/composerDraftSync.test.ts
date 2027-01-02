@@ -88,6 +88,16 @@ describe("reconcileComposerDraft", () => {
     ).toEqual(["file_here", "file_kept", "file_there"]);
   });
 
+  it("keeps a finished upload when this device forgot what it last agreed on", () => {
+    const uploaded = file("notes", "pending-n");
+    const merged = reconcileComposerDraft({
+      local: { text: "a", items: [file("notes")] },
+      base: { text: "", revision: 0, items: {} },
+      remote: { text: "a", revision: 3, items: [uploaded] },
+    });
+    expect(merged.local.items).toEqual([uploaded]);
+  });
+
   it("sees another draft under a revision reused by a restored backup", () => {
     const remote = { ...plain("other"), revision: base.revision };
     const settle = (local: string) =>

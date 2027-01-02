@@ -199,7 +199,7 @@ import {
 } from "./composerAttachmentFiles";
 import { decideComposerClipboardPaste } from "./composerAttachmentStaging";
 import { ComposerAwaitedItems } from "./ComposerAwaitedItems";
-import { useAwaitedDraftImages } from "./useAwaitedDraftImages";
+import { useAwaitedDraftUploads } from "./useAwaitedDraftUploads";
 import { useComposerDraftUploadSync } from "./useComposerDraftUploadSync";
 import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
 import { prepareImageForAttachment } from "../../lib/imageCompression";
@@ -1167,7 +1167,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   // A question's answer has attachments of its own; the message waits behind it.
   const awaitedItems = questionAttachmentTarget ? NO_AWAITED_ITEMS : composerDraft.awaitedItems;
-  const awaitedImages = useAwaitedDraftImages({
+  const awaitedUploads = useAwaitedDraftUploads({
     target: composerDraftTarget,
     environmentId,
     items: awaitedItems,
@@ -5163,9 +5163,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     awaitedItems.length > 0 ? (
       <ComposerAwaitedItems
         items={awaitedItems}
-        failed={awaitedImages.failed}
+        failed={awaitedUploads.failed}
         resolvedTheme={resolvedTheme}
-        onRetry={awaitedImages.retry}
+        onRetry={awaitedUploads.retry}
         onRemove={(contextId) => removeAwaitedItems(new Set([contextId]))}
       />
     ) : null;

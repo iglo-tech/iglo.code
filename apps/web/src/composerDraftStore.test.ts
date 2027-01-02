@@ -1408,7 +1408,7 @@ describe("composerDraftStore project draft thread mapping", () => {
     });
   });
 
-  it("clears stale upload metadata when retargeting a draft to another environment via setProjectDraftThreadId", () => {
+  it("waits for a file's bytes from the environment that has them when its draft moves to another one", () => {
     const store = useComposerDraftStore.getState();
     const hydratedFile: ComposerFileAttachment = {
       ...makeFile("file-cross-environment"),
@@ -1431,14 +1431,15 @@ describe("composerDraftStore project draft thread mapping", () => {
 
     retarget(remoteProjectRef);
 
-    const file = store.getComposerDraft(draftId)?.files[0];
-    expect(file).toMatchObject({
-      id: hydratedFile.id,
-      file: null,
-    });
-    expect(file?.uploadedAttachmentId).toBeUndefined();
-    expect(file?.uploadEnvironmentId).toBeUndefined();
-    expect(file && composerFileNeedsReattach(file)).toBe(true);
+    const draft = store.getComposerDraft(draftId);
+    expect(draft?.files).toEqual([]);
+    expect(draft?.awaitedItems).toMatchObject([
+      {
+        label: hydratedFile.name,
+        attachmentId: "local-environment-upload",
+        uploadEnvironmentId: TEST_ENVIRONMENT_ID,
+      },
+    ]);
   });
 });
 

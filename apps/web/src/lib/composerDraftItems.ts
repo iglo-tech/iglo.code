@@ -15,6 +15,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type {
+  AwaitedDraftItem,
   ComposerFileAttachment,
   ComposerImageAttachment,
   ComposerThreadDraftState,
@@ -88,6 +89,16 @@ const recordItem = (record: KnownComposerContextRecord, version = ""): ComposerD
   data: toJson(record),
 });
 
+/** An upload another server holds is, to this one, not uploaded yet. */
+function awaitedItem(
+  { uploadEnvironmentId, ...item }: AwaitedDraftItem,
+  environmentId: EnvironmentId,
+): ComposerDraftItem {
+  if (uploadEnvironmentId === undefined || uploadEnvironmentId === environmentId) return item;
+  const { attachmentId: _attachmentId, ...rest } = item;
+  return { ...rest, version: "" };
+}
+
 /** Everything a draft holds beside its text, as other devices get it. */
 export function draftItems(
   draft: ComposerThreadDraftState,
@@ -113,7 +124,12 @@ export function draftItems(
     ...(draft.replyTo ? [recordItem(draft.replyTo)] : []),
   ];
   const held = new Set(items.map(({ contextId }) => contextId));
-  return [...items, ...draft.awaitedItems.filter(({ contextId }) => !held.has(contextId))];
+  return [
+    ...items,
+    ...draft.awaitedItems
+      .filter(({ contextId }) => !held.has(contextId))
+      .map((item) => awaitedItem(item, environmentId)),
+  ];
 }
 
 /**
@@ -165,7 +181,10 @@ export function draftWithItems(
     awaitedItems: keep(draft.awaitedItems, ({ contextId }) => contextId),
   };
   const wait = (item: ComposerDraftItem) => {
-    next.awaitedItems = [...next.awaitedItems, item];
+    next.awaitedItems = [
+      ...next.awaitedItems,
+      item.attachmentId ? { ...item, uploadEnvironmentId: environmentId } : item,
+    ];
   };
   for (const item of items) {
     if (stays(item.contextId)) continue;
@@ -226,16 +245,35 @@ function openFileItem(
   };
 }
 
-/** An image is edited, previewed and saved from its bytes, so it opens once they are here. */
-export function openImageItem(
-  { contextId, attachmentId, data }: ComposerDraftItem,
+/**
+ * An item with its bytes: an image, which is edited, previewed and saved from them, or a file whose
+ * draft moved to another server and has to be uploaded there.
+ */
+export function openDownloadedItem(
+  { contextId, kind, attachmentId, uploadEnvironmentId, data }: AwaitedDraftItem,
   environmentId: EnvironmentId,
   blob: Blob,
-): ComposerImageAttachment | null {
+): ComposerImageAttachment | ComposerFileAttachment | null {
   const details = Option.getOrNull(decodeAttachmentData(data));
   if (!attachmentId || !details) return null;
-  const { name, mimeType, imageSource } = details;
+  const { name, mimeType, imageSource, fileSource } = details;
   const file = new File([blob], name, { type: mimeType });
+  const upload =
+    (uploadEnvironmentId ?? environmentId) === environmentId
+      ? { uploadedAttachmentId: attachmentId, uploadEnvironmentId: environmentId }
+      : {};
+  if (kind === "file") {
+    return {
+      type: "file",
+      id: producerIdFromComposerContextId("file", contextId),
+      name,
+      mimeType,
+      sizeBytes: file.size,
+      file,
+      ...upload,
+      ...(fileSource ? { source: fileSource } : {}),
+    };
+  }
   return {
     type: "image",
     id: producerIdFromComposerContextId("image", contextId),
@@ -244,8 +282,7 @@ export function openImageItem(
     sizeBytes: file.size,
     previewUrl: URL.createObjectURL(file),
     file,
-    uploadedAttachmentId: attachmentId,
-    uploadEnvironmentId: environmentId,
+    ...upload,
     ...(imageSource ? { source: imageSource } : {}),
   };
 }

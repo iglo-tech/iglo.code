@@ -248,9 +248,19 @@ export function applySyncedDraft(
     prompt: text,
   }));
   const after = useComposerDraftStore.getState().getComposerDraft(thread);
-  const held = new Set([...(after?.images ?? []), ...(after?.files ?? [])].map(({ id }) => id));
+  const uploads = new Map(
+    [...(after?.images ?? []), ...(after?.files ?? [])].map((held) => [
+      held.id,
+      held.uploadedAttachmentId,
+    ]),
+  );
   for (const attachment of [...(before?.images ?? []), ...(before?.files ?? [])]) {
-    if (!held.has(attachment.id)) forgetAttachmentUpload(attachment);
+    if (
+      !uploads.has(attachment.id) ||
+      uploads.get(attachment.id) !== attachment.uploadedAttachmentId
+    ) {
+      forgetAttachmentUpload(attachment);
+    }
   }
   if (!newChat || draftId === null) return;
   if (store.getDraftSession(draftId)?.projectId === newChat.projectId) return;

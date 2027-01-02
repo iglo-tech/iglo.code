@@ -148,7 +148,13 @@ const isEnvironmentContextRecord = Schema.is(EnvironmentContextRecord);
 const isSnapShotSource = Schema.is(SnapShotSource);
 const isPreviewAnnotationPayload = Schema.is(PreviewAnnotationPayloadSchema);
 const isResponseContextRecord = Schema.is(ResponseContextRecord);
-const isComposerDraftItem = Schema.is(ComposerDraftItem);
+const AwaitedDraftItem = Schema.Struct({
+  ...ComposerDraftItem.fields,
+  /** The server that has the upload, which a draft moved to another one still loads it from. */
+  uploadEnvironmentId: Schema.optionalKey(EnvironmentId),
+});
+export type AwaitedDraftItem = typeof AwaitedDraftItem.Type;
+const isAwaitedDraftItem = Schema.is(AwaitedDraftItem);
 
 export const COMPOSER_DRAFT_STORAGE_KEY = "t3code:composer-drafts:v1";
 const COMPOSER_DRAFT_STORAGE_VERSION = 9;
@@ -412,7 +418,18 @@ export function composerFileNeedsReattach(file: ComposerFileAttachment): boolean
   return file.file === null && file.uploadedAttachmentId === undefined;
 }
 
-/** Strips upload ids another environment owns; local bytes re-upload, byte-less files need reattaching. */
+const awaitedUpload = (
+  attachment: ComposerImageAttachment | ComposerFileAttachment,
+  uploadEnvironmentId: EnvironmentId,
+): AwaitedDraftItem => ({
+  ...draftAttachmentItem(attachment, uploadEnvironmentId),
+  uploadEnvironmentId,
+});
+
+/**
+ * Strips upload ids another environment owns. Local bytes upload again. A file this device never
+ * had the bytes of waits until they are loaded from that environment.
+ */
 function clearStaleUploadMetadata(
   draft: ComposerThreadDraftState,
   environmentId: EnvironmentId | null,
@@ -429,10 +446,19 @@ function clearStaleUploadMetadata(
     delete next.uploadEnvironmentId;
     return next;
   };
+  const moved = draft.files.flatMap((held) =>
+    isStale(held) && !held.file && held.uploadedAttachmentId && held.uploadEnvironmentId
+      ? [awaitedUpload(held, held.uploadEnvironmentId)]
+      : [],
+  );
+  const movedIds = new Set<string>(moved.map(({ contextId }) => contextId));
   return {
     ...draft,
     images: draft.images.map(withoutStale),
-    files: draft.files.map(withoutStale),
+    files: draft.files
+      .filter(({ id }) => !movedIds.has(toKindScopedComposerContextId("file", id)))
+      .map(withoutStale),
+    awaitedItems: moved.length > 0 ? [...draft.awaitedItems, ...moved] : draft.awaitedItems,
   };
 }
 
@@ -482,7 +508,7 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   threadContexts: Schema.optionalKey(Schema.Array(ThreadContextRecord)),
   environmentContexts: Schema.optionalKey(Schema.Array(EnvironmentContextRecord)),
   replyTo: Schema.optionalKey(ResponseContextRecord),
-  awaitedItems: Schema.optionalKey(Schema.Array(ComposerDraftItem)),
+  awaitedItems: Schema.optionalKey(Schema.Array(AwaitedDraftItem)),
   modelSelectionByProvider: Schema.optionalKey(Schema.Record(ProviderInstanceId, ModelSelection)),
   activeProvider: Schema.optionalKey(Schema.NullOr(ProviderInstanceId)),
   modelSelectionExplicit: Schema.optionalKey(Schema.Boolean),
@@ -613,7 +639,7 @@ export interface ComposerThreadDraftState {
   /** The response this message replies to. It becomes a context record when the message is sent. */
   replyTo: ResponseContextRecord | null;
   /** What another device added to this draft and this one cannot open yet; see `draftWithItems`. */
-  awaitedItems: ComposerDraftItem[];
+  awaitedItems: AwaitedDraftItem[];
   modelSelectionByProvider: Partial<Record<ProviderInstanceId, ModelSelection>>;
   activeProvider: ProviderInstanceId | null;
   modelSelectionExplicit?: boolean;
@@ -1078,7 +1104,7 @@ Object.freeze(EMPTY_PREVIEW_ANNOTATIONS);
 Object.freeze(EMPTY_REVIEW_COMMENTS);
 Object.freeze(EMPTY_THREAD_CONTEXTS);
 Object.freeze(EMPTY_ENVIRONMENT_CONTEXTS);
-const EMPTY_AWAITED_ITEMS: ComposerDraftItem[] = [];
+const EMPTY_AWAITED_ITEMS: AwaitedDraftItem[] = [];
 Object.freeze(EMPTY_AWAITED_ITEMS);
 const EMPTY_MODEL_SELECTION_BY_PROVIDER: Partial<Record<ProviderDriverKind, ModelSelection>> =
   Object.freeze({});
@@ -2416,7 +2442,7 @@ function normalizePersistedDraftsByThreadId(
       : [];
     const replyTo = isResponseContextRecord(draftCandidate.replyTo) ? draftCandidate.replyTo : null;
     const awaitedItems = Array.isArray(draftCandidate.awaitedItems)
-      ? draftCandidate.awaitedItems.filter(isComposerDraftItem)
+      ? draftCandidate.awaitedItems.filter(isAwaitedDraftItem)
       : [];
     const legacyElements =
       "elementContexts" in draftValue && Array.isArray(draftValue.elementContexts)
@@ -2714,7 +2740,7 @@ export function partializeComposerDraftStoreState(
       ...draft.awaitedItems,
       ...draft.images.flatMap((image) =>
         image.uploadEnvironmentId && uploads.has(image.id) && !savedImageIds.has(image.id)
-          ? [draftAttachmentItem(image, image.uploadEnvironmentId)]
+          ? [awaitedUpload(image, image.uploadEnvironmentId)]
           : [],
       ),
     ];

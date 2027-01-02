@@ -125,8 +125,11 @@ function mergeItems(
     ...remote.flatMap((item) => {
       const own = localById.get(item.contextId);
       if (own === undefined) return item.contextId in base ? [] : [item];
-      const changedElsewhere = item.contextId in base && item.version !== base[item.contextId];
-      return [changedElsewhere ? item : own];
+      const takeRemote =
+        item.contextId in base
+          ? item.version !== base[item.contextId]
+          : own.attachmentId === undefined && item.attachmentId !== undefined;
+      return [takeRemote ? item : own];
     }),
     ...local.filter(({ contextId }) => !remoteIds.has(contextId) && !(contextId in base)),
   ];

@@ -1,10 +1,13 @@
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ComposerDraftItem } from "@t3tools/contracts/composerDraft";
 import { useEffect, useRef, useState } from "react";
 
-import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
-import { openImageItem } from "../../lib/composerDraftItems";
+import {
+  type AwaitedDraftItem,
+  type ComposerThreadTarget,
+  useComposerDraftStore,
+} from "../../composerDraftStore";
+import { openDownloadedItem } from "../../lib/composerDraftItems";
 import { assetEnvironment } from "../../state/assets";
 import { readPreparedConnection } from "../../state/session";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -12,13 +15,13 @@ import { readComposerImageBytes } from "./composerAttachmentFiles";
 import { downloadAttachmentBlob } from "./useComposerContextImport";
 
 /**
- * Brings in the images another device added to this draft once it is on screen. Returns the
- * uploads that could not be loaded, and a way to try them again.
+ * Brings in the images another device added to this draft once it is on screen, and the files a
+ * draft moved here from another server had only as uploads there. Returns the uploads that could not be loaded, and a way to try them again.
  */
-export function useAwaitedDraftImages(input: {
+export function useAwaitedDraftUploads(input: {
   readonly target: ComposerThreadTarget;
   readonly environmentId: EnvironmentId;
-  readonly items: ReadonlyArray<ComposerDraftItem>;
+  readonly items: ReadonlyArray<AwaitedDraftItem>;
   readonly connected: boolean;
 }) {
   const { target, environmentId, items, connected } = input;
@@ -34,10 +37,11 @@ export function useAwaitedDraftImages(input: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- downloads what another device uploaded
   useEffect(() => {
     if (!connected) return;
-    const load = async (item: ComposerDraftItem, attachmentId: string) => {
-      const connection = readPreparedConnection(environmentId);
+    const load = async (item: AwaitedDraftItem, attachmentId: string) => {
+      const source = item.uploadEnvironmentId ?? environmentId;
+      const connection = readPreparedConnection(source);
       const result = await createAssetUrl({
-        environmentId,
+        environmentId: source,
         input: { resource: { _tag: "attachment", attachmentId } },
       });
       const url =
@@ -45,27 +49,29 @@ export function useAwaitedDraftImages(input: {
           ? resolveAssetUrl(connection.httpBaseUrl, result.value.relativeUrl)
           : null;
       const blob = url ? await downloadAttachmentBlob(url) : null;
-      const image = blob ? openImageItem(item, environmentId, blob) : null;
-      if (!image) return false;
-      await readComposerImageBytes(image.file);
+      const loaded = blob ? openDownloadedItem(item, environmentId, blob) : null;
+      if (!loaded) return false;
+      if (loaded.type === "image") await readComposerImageBytes(loaded.file);
       let opened = false;
       useComposerDraftStore.getState().updateContent(target, (draft) => {
-        const isItem = ({ contextId, version }: ComposerDraftItem) =>
+        const isItem = ({ contextId, version }: AwaitedDraftItem) =>
           contextId === item.contextId && version === item.version;
         if (!draft.awaitedItems.some(isItem)) return draft;
         opened = true;
         return {
           ...draft,
-          images: [...draft.images, image],
+          ...(loaded.type === "image"
+            ? { images: [...draft.images, loaded] }
+            : { files: [...draft.files, loaded] }),
           awaitedItems: draft.awaitedItems.filter((other) => !isItem(other)),
         };
       });
-      if (!opened) URL.revokeObjectURL(image.previewUrl);
+      if (!opened && loaded.type === "image") URL.revokeObjectURL(loaded.previewUrl);
       return true;
     };
     for (const item of items) {
       const { kind, attachmentId } = item;
-      if (kind !== "image" || !attachmentId) continue;
+      if ((kind !== "image" && kind !== "file") || !attachmentId) continue;
       if (failed.has(attachmentId) || loading.current.has(attachmentId)) continue;
       loading.current.add(attachmentId);
       void load(item, attachmentId)
