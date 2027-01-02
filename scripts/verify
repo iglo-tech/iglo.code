@@ -43,9 +43,20 @@ VERIFY_TMPDIR=$(mktemp -d "${temp_parent%/}/iglo-verify.XXXXXX") || {
   echo "verify: cannot create a temp dir under $temp_parent" >&2
   exit 2
 }
-cleanup() { rm -rf "$VERIFY_TMPDIR"; }
+side_groups=()
+cleanup() {
+  local group tries
+  for group in ${side_groups[@]+"${side_groups[@]}"}; do kill -TERM -- "-$group" 2>/dev/null; done
+  for group in ${side_groups[@]+"${side_groups[@]}"}; do
+    tries=0
+    while kill -0 -- "-$group" 2>/dev/null && [ "$tries" -lt 25 ]; do sleep 0.2; tries=$((tries + 1)); done
+    kill -KILL -- "-$group" 2>/dev/null
+  done
+  rm -rf "$VERIFY_TMPDIR"
+}
 trap cleanup EXIT
-# Signal the process group to stop a run: bash runs these only after its foreground child exits.
+# Signal the process group to stop a run: during the tests, bash runs these only after Vitest exits.
+# Side steps have their own groups, which cleanup stops.
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
@@ -92,29 +103,34 @@ side() {
   shift
   # Polled: the bash 3.2 that macOS ships has no `wait -n`.
   while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do sleep 0.2; done
+  # Job control gives the step its own process group, so cleanup can stop all of its children.
+  set -m
   (
     started=$SECONDS
     "$@" >"$VERIFY_TMPDIR/side-$index.log" 2>&1
     echo "$? $((SECONDS - started))" >"$VERIFY_TMPDIR/side-$index.status"
   ) &
+  side_groups+=("$!")
+  set +m
 }
 finish_sides() {
   wait
+  side_groups=()
   local index status seconds
   for index in "${!side_names[@]}"; do
+    status= seconds=
     # A step killed before it could report has failed.
-    status=1 seconds=0
     read -r status seconds 2>/dev/null <"$VERIFY_TMPDIR/side-$index.status"
     echo
     echo "> verify: ${side_names[$index]}"
     cat "$VERIFY_TMPDIR/side-$index.log"
-    record "${side_names[$index]}" "$status" "$seconds"
+    record "${side_names[$index]}" "${status:-1}" "${seconds:-0}"
   done
+  side_names=()
 }
 
 # The tests run alone: they use every core, and a busy machine stretches their waits.
 side check vp run check
-side build vp run --filter t3 build
 side knip vp run knip:check
 side i18n vp run i18n:check
 for dir in apps/server packages/issue-tracker-linear packages/source-control-github; do
@@ -128,6 +144,8 @@ if [ -n "$node_tests" ]; then
 fi
 side "bun test" vp exec bun test ./.agents
 finish_sides
+# The build can rewrite the route tree that the checks read.
+step build vp run --filter t3 build
 step test vp test run
 
 echo
