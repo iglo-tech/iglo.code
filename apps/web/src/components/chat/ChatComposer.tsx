@@ -158,6 +158,7 @@ import {
 import {
   type ComposerFileAttachment,
   type ComposerImageAttachment,
+  type ComposerThreadDraftState,
   type DraftId,
   composerFileNeedsReattach,
   composerDraftHasNonPromptContent,
@@ -197,6 +198,8 @@ import {
   readComposerImageBytes,
 } from "./composerAttachmentFiles";
 import { decideComposerClipboardPaste } from "./composerAttachmentStaging";
+import { ComposerAwaitedItems } from "./ComposerAwaitedItems";
+import { useAwaitedDraftImages } from "./useAwaitedDraftImages";
 import { useComposerDraftUploadSync } from "./useComposerDraftUploadSync";
 import { readResizeImageAttachments } from "../../hooks/useResizeImageAttachments";
 import { prepareImageForAttachment } from "../../lib/imageCompression";
@@ -251,6 +254,7 @@ import {
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import {
   collectInlineContextIds,
+  removeInlineContextReference,
   type ComposerContextReference,
   ensureInlineContextReferences,
   formatInlineContextReference,
@@ -708,6 +712,7 @@ const LazyComposerAddProviderDialog = lazy(() =>
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
 const NO_SUGGESTIONS: ComposerCommandItem[] = [];
+const NO_AWAITED_ITEMS: ComposerThreadDraftState["awaitedItems"] = [];
 
 /** Subscribes to the highlighted suggestion the editor names, so moving it leaves the composer alone. */
 function ComposerMenuPromptEditor({
@@ -1160,6 +1165,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     environmentId,
     uploadsByImageId,
   });
+  // A question's answer has attachments of its own; the message waits behind it.
+  const awaitedItems = questionAttachmentTarget ? NO_AWAITED_ITEMS : composerDraft.awaitedItems;
+  const awaitedImages = useAwaitedDraftImages({
+    target: composerDraftTarget,
+    environmentId,
+    items: awaitedItems,
+    connected: environmentUnavailable === null,
+  });
   const needsReattachFileCount = composerFiles.filter(composerFileNeedsReattach).length;
   const fileStagingLimit = fileAttachmentStagingLimit({
     attachmentUploadsCapabilityKnown,
@@ -1238,6 +1251,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? gt`Update this server to send files with question answers`
       : null) ??
     fileCapabilityBlockReason ??
+    (awaitedItems.some(({ attachmentId }) => attachmentId === undefined)
+      ? gt`Part of this message is still on your other device. Open it there or remove it here.`
+      : awaitedItems.length > 0
+        ? gt`Part of this message is still loading from your other device`
+        : null) ??
     (supportsAttachmentUploads
       ? needsReattachFileCount > 0
         ? needsReattachFileCount === 1
@@ -1620,7 +1638,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerDraft.persistedAttachments.length === 0 &&
     composerTerminalContexts.length === 0 &&
     composerPreviewAnnotations.length === 0 &&
-    composerReviewComments.length === 0;
+    composerReviewComments.length === 0 &&
+    awaitedItems.length === 0;
   const linkedEnvironments = useLinkedEnvironments(environmentId);
   const {
     items: composerMenuItems,
@@ -1794,6 +1813,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       appendReference: options?.appendReference ?? questionAttachmentTarget === null,
     });
 
+  const removeAwaitedItems = (contextIds: ReadonlySet<string>) =>
+    useComposerDraftStore.getState().updateContent(composerDraftTarget, (draft) => ({
+      ...draft,
+      prompt: removeInlineContextReference(draft.prompt, contextIds).prompt,
+      awaitedItems: draft.awaitedItems.filter(({ contextId }) => !contextIds.has(contextId)),
+    }));
   const removeComposerImageFromDraft = (imageId: string) => {
     if (questionAttachmentTarget && activePendingIsResponding) return;
     releaseAttachmentUpload(imageId);
@@ -2183,8 +2208,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     setComposerCursor(nextCursor);
     updateTrigger();
-    if (contextIds.length === 0 && composerContextRecords.size === 0) return;
     const referenced = new Set(contextIds);
+    // Deleting a chip removes what it stands for, here too.
+    const removedAwaited = new Set(
+      awaitedItems.length === 0
+        ? []
+        : collectInlineContextIds(prompt).filter((contextId) => !referenced.has(contextId)),
+    );
+    if (awaitedItems.some(({ contextId }) => removedAwaited.has(contextId))) {
+      removeAwaitedItems(removedAwaited);
+    }
+    if (contextIds.length === 0 && composerContextRecords.size === 0) return;
     const retained = retainedContextPayloads;
 
     const liveTerminalIds = new Set<string>(
@@ -3641,7 +3675,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerPreviewAnnotations.length === 0 &&
     composerReviewComments.length === 0 &&
     composerThreadContexts.length === 0 &&
-    composerEnvironmentContexts.length === 0;
+    composerEnvironmentContexts.length === 0 &&
+    awaitedItems.length === 0;
   const codexFeedbackOffered = selectedProvider === "codex" && multipleModelSelections === null;
   const commandRunsLocally = composerRunsDraftLocally({
     text: prompt,
@@ -5124,6 +5159,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
+  const composerAwaitedItems =
+    awaitedItems.length > 0 ? (
+      <ComposerAwaitedItems
+        items={awaitedItems}
+        failed={awaitedImages.failed}
+        resolvedTheme={resolvedTheme}
+        onRetry={awaitedImages.retry}
+        onRemove={(contextId) => removeAwaitedItems(new Set([contextId]))}
+      />
+    ) : null;
   const composerAttachButton =
     showComposerAttachAction && !speechInput.freezesEditor ? (
       <ComposerAttachButton
@@ -5307,6 +5352,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       contextRecords={composerContextRecords}
                       theme={resolvedTheme}
                     />
+                  ) : awaitedItems.length > 0 ? (
+                    awaitedItems.some(({ attachmentId }) => attachmentId === undefined) ? (
+                      gt`Still on your other device`
+                    ) : (
+                      gt`Loading…`
+                    )
                   ) : showProviderUnavailable ? (
                     gt`Enable a provider in Settings`
                   ) : prompt.length === 0 && offeredPromptSuggestion !== null ? (
@@ -5456,6 +5507,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
                 {composerAttachmentMediaRow}
                 {composerAttachmentFileList}
+                {composerAwaitedItems}
               </div>
 
               <div

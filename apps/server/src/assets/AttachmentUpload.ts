@@ -18,6 +18,7 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import {
@@ -67,6 +68,51 @@ function decodeClaims(encodedPayload: string): AttachmentUploadClaims | null {
   }
 }
 
+/** Uploads that unsent drafts hold, for as long as the draft lasts. */
+const uploadsHeldByDrafts = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ readonly attachmentId: string }>`
+    SELECT json_extract(item.value, '$.attachmentId') AS "attachmentId"
+    FROM composer_drafts AS draft
+    LEFT JOIN orchestration_v2_projection_threads AS thread USING (thread_id)
+    JOIN json_each(draft.items_json) AS item
+    WHERE thread.deleted_at IS NULL AND json_extract(item.value, '$.attachmentId') IS NOT NULL
+  `;
+  return new Set(rows.map(({ attachmentId }) => attachmentId));
+});
+
+/** Without the list of uploads that drafts hold, nothing is removed. */
+export const sweepPendingAttachments = Effect.fn("AttachmentUpload.sweepPending")(
+  function* (nowMs: number) {
+    const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+    const keep = yield* uploadsHeldByDrafts;
+    const swept = sweepStalePendingAttachments({ attachmentsDir, nowMs, keep });
+    if (swept.deleted > 0) {
+      yield* Effect.logInfo("Removed expired attachment uploads.", { deleted: swept.deleted });
+    }
+  },
+  Effect.ignore({ log: true }),
+);
+
+/**
+ * Starts the expiry of these uploads over. One that leaves a draft may be on its way into the
+ * message being sent, and one that joins a draft must outlive a sweep that is already running.
+ */
+export const renewPendingAttachments = Effect.fn("AttachmentUpload.renewPending")(function* (
+  attachmentIds: Iterable<string>,
+) {
+  const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const now = (yield* Clock.currentTimeMillis) / 1000;
+  for (const attachmentId of attachmentIds) {
+    if (parseThreadSegmentFromAttachmentId(attachmentId) !== PENDING_ATTACHMENT_THREAD_SEGMENT) {
+      continue;
+    }
+    const path = resolveAttachmentPathById({ attachmentsDir, attachmentId });
+    if (path) yield* fileSystem.utimes(path, now, now).pipe(Effect.ignore);
+  }
+});
+
 export const issueAttachmentUploadUrl = Effect.fn("AttachmentUpload.issueUrl")(function* (
   input: AttachmentCreateUploadUrlInput,
 ) {
@@ -78,13 +124,7 @@ export const issueAttachmentUploadUrl = Effect.fn("AttachmentUpload.issueUrl")(f
     nowMs - previousSweep >= PENDING_ATTACHMENT_SWEEP_INTERVAL_MS
   ) {
     lastPendingSweepByDirectory.set(config.attachmentsDir, nowMs);
-    const swept = sweepStalePendingAttachments({
-      attachmentsDir: config.attachmentsDir,
-      nowMs,
-    });
-    if (swept.deleted > 0) {
-      yield* Effect.logInfo("Removed expired attachment uploads.", { deleted: swept.deleted });
-    }
+    yield* sweepPendingAttachments(nowMs);
   }
 
   const attachmentType = input.type ?? "image";
@@ -361,6 +401,12 @@ export const deletePendingAttachment = Effect.fn("AttachmentUpload.deletePending
   if (!attachmentPath) {
     return;
   }
+  // Another device can still show this file. The sweep takes it once no draft holds it.
+  const held = yield* uploadsHeldByDrafts.pipe(
+    Effect.map((ids) => ids.has(attachmentId)),
+    Effect.orElseSucceed(() => true),
+  );
+  if (held) return;
 
   const fileSystem = yield* FileSystem.FileSystem;
   yield* Effect.forEach(

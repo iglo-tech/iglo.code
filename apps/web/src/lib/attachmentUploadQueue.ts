@@ -62,7 +62,7 @@ interface UploadJob {
   readonly persistedAttachmentId?: string;
 }
 
-type DraftFileOwner = Pick<UploadJob, "image" | "environmentId" | "draftTarget">;
+type DraftAttachmentOwner = Pick<UploadJob, "image" | "environmentId" | "draftTarget">;
 
 /** The upload each image holds; a failed one stays held for its retry. */
 interface HeldUpload {
@@ -95,13 +95,14 @@ export function readAttachmentUpload(imageId: string): AttachmentUploadState | u
   return useAttachmentUploadStore.getState().uploadsByImageId[imageId];
 }
 
-function resolveCurrentFileDraftTarget(job: DraftFileOwner): ComposerThreadTarget | undefined {
-  if (job.draftTarget === undefined || job.image.type !== "file") {
+function resolveCurrentDraftTarget(job: DraftAttachmentOwner): ComposerThreadTarget | undefined {
+  if (job.draftTarget === undefined) {
     return undefined;
   }
   const store = useComposerDraftStore.getState();
   for (const [key, draft] of Object.entries(store.draftsByThreadKey)) {
-    if (!draft.files.some((file) => file.id === job.image.id)) {
+    const held = job.image.type === "file" ? draft.files : draft.images;
+    if (!held.some(({ id }) => id === job.image.id)) {
       continue;
     }
     const draftSession = store.draftThreadsByThreadKey[key];
@@ -123,14 +124,14 @@ function resolveCurrentFileDraftTarget(job: DraftFileOwner): ComposerThreadTarge
 }
 
 /** Persist background completions even when no composer is mounted. */
-function stampDraftFileUpload(job: DraftFileOwner, attachmentId: string): void {
-  const draftTarget = resolveCurrentFileDraftTarget(job);
+function stampDraftUpload(job: DraftAttachmentOwner, attachmentId: string): void {
+  const draftTarget = resolveCurrentDraftTarget(job);
   if (draftTarget === undefined) {
     return;
   }
   useComposerDraftStore
     .getState()
-    .setFileUpload(draftTarget, job.image.id, job.environmentId, attachmentId);
+    .setAttachmentUpload(draftTarget, job.image.id, job.environmentId, attachmentId);
 }
 
 function deletePendingUpload(environmentId: EnvironmentId, attachmentId: string): void {
@@ -230,14 +231,14 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
         environmentId: job.environmentId,
         attachmentId: job.persistedAttachmentId,
       });
-      stampDraftFileUpload(job, job.persistedAttachmentId);
+      stampDraftUpload(job, job.persistedAttachmentId);
       return job.persistedAttachmentId;
     }
     if (verification.status === "missing" && !file && job.image.type === "file") {
       file = yield* Effect.promise(() => readVoiceRecording(job.image));
     }
     if (verification.status === "missing" && !file && job.image.type === "file") {
-      const draftTarget = resolveCurrentFileDraftTarget(job);
+      const draftTarget = resolveCurrentDraftTarget(job);
       if (
         draftTarget !== undefined &&
         useComposerDraftStore
@@ -330,7 +331,7 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
       environmentId: job.environmentId,
       attachmentId: result.attachmentId,
     });
-    stampDraftFileUpload(job, result.attachmentId);
+    stampDraftUpload(job, result.attachmentId);
     if (job.previous) {
       deletePendingUpload(job.previous.environmentId, job.previous.attachmentId);
     }
@@ -405,7 +406,7 @@ export function startAttachmentUpload(input: {
   ) {
     // A file restored into a draft after its upload finished (stash, failed send) missed the
     // completion stamp; stamping here keeps it from re-uploading after a reload.
-    stampDraftFileUpload(input, existing.attachmentId);
+    stampDraftUpload(input, existing.attachmentId);
     return;
   }
   if (existing?.status === "failed" && existing.environmentId === input.environmentId) {
@@ -422,7 +423,7 @@ export function startAttachmentUpload(input: {
     }
     setUploadState(input.image.id, existing.previous);
     // Retargeting a scratch draft cleared the file's upload stamp; restore it for reloads.
-    stampDraftFileUpload(input, existing.previous.attachmentId);
+    stampDraftUpload(input, existing.previous.attachmentId);
     return;
   }
 
@@ -436,7 +437,6 @@ export function startAttachmentUpload(input: {
     ...(input.draftTarget !== undefined ? { draftTarget: input.draftTarget } : {}),
     ...(previous ? { previous } : {}),
     ...(!input.force &&
-    input.image.type === "file" &&
     input.image.uploadEnvironmentId === input.environmentId &&
     input.image.uploadedAttachmentId
       ? { persistedAttachmentId: input.image.uploadedAttachmentId }
@@ -678,13 +678,21 @@ export function getUploadedAttachments(input: {
   return attachments;
 }
 
+/** Stops an upload another device removed from the draft, and leaves a finished one to the server. */
+export function forgetAttachmentUpload(
+  attachment: ComposerImageAttachment | ComposerFileAttachment,
+): void {
+  if (attachment.type === "file") forgetVoiceRecording(attachment.name);
+  cancelAttachmentUpload(attachment.id);
+  clearUploadState(attachment.id);
+}
+
 /** In-memory queue releases miss uploads after reload; every draft discard must use this path. */
 export function releaseDraftAttachment(
   attachment: ComposerImageAttachment | ComposerFileAttachment,
 ): void {
   if (attachment.type === "file") forgetVoiceRecording(attachment.name);
   if (
-    attachment.type === "file" &&
     attachment.uploadedAttachmentId !== undefined &&
     attachment.uploadEnvironmentId !== undefined
   ) {

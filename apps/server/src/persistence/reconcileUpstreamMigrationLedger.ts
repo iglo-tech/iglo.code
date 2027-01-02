@@ -11,6 +11,7 @@ import Migration0195 from "./Migrations/195_ShellLaunchOwners.ts";
 import Migration0196 from "./Migrations/196_DefaultBotInteractionMode.ts";
 import Migration0197 from "./Migrations/197_LaunchNoticeSourceRun.ts";
 import Migration0201 from "./Migrations/201_SyncedComposerDrafts.ts";
+import Migration0202 from "./Migrations/202_ComposerDraftItems.ts";
 
 // Fork-only migrations interleaved into upstream T3 Code's sequence. Every upstream migration
 // after each insertion sits lower there by the count of preceding fork-only migrations.
@@ -25,6 +26,7 @@ export const FORK_ONLY_MIGRATIONS = [
   [196, "DefaultBotInteractionMode", Migration0196],
   [197, "LaunchNoticeSourceRun", Migration0197],
   [201, "SyncedComposerDrafts", Migration0201],
+  [202, "ComposerDraftItems", Migration0202],
 ] as const;
 
 export const FORK_ONLY_MIGRATION_IDS: ReadonlySet<number> = new Set<number>(

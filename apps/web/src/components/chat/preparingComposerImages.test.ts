@@ -96,7 +96,7 @@ it("distinguishes draft edits from attachment progress while routing a send", ()
   addPreparingComposerImages(target, [image]);
   const finishUnchangedSend = watchComposerSendEdits(draftTarget);
   drafts.setPrompt(draftTarget, drafts.getComposerDraft(draftTarget)!.prompt);
-  drafts.setFileUpload(draftTarget, "notes", environmentId, "uploaded-notes");
+  drafts.setAttachmentUpload(draftTarget, "notes", environmentId, "uploaded-notes");
   joinPreparedImagesToDraft(() =>
     drafts.addImages(draftTarget, [
       {

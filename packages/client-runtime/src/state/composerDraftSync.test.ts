@@ -1,16 +1,26 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import type {
+  ComposerDraft,
+  ComposerDraftItem,
   ComposerDraftsEvent,
-  ComposerDraftWriteInput,
   ComposerNewChat,
 } from "@t3tools/contracts/composerDraft";
+import {
+  collectComposerContextReferences,
+  formatComposerContextReference,
+} from "@t3tools/shared/composerContextReferences";
 import * as Effect from "effect/Effect";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { reconcileComposerDraft, startComposerDraftSync } from "./composerDraftSync.ts";
+import {
+  type ComposerDraftContent,
+  reconcileComposerDraft,
+  startComposerDraftSync,
+} from "./composerDraftSync.ts";
 import type { EnvironmentCatalogState } from "./connections.ts";
 
 const environmentId = EnvironmentId.make("laptop");
@@ -21,8 +31,18 @@ const chatIn = (projectId: string, runtimeMode?: ComposerNewChat["runtimeMode"])
   ...(runtimeMode ? { runtimeMode } : {}),
 });
 
+const plain = (text: string): ComposerDraftContent => ({ text, items: [] });
+const file = (name: string, attachmentId?: string): ComposerDraftItem => ({
+  contextId: ComposerContextId.make(`file_${name}`),
+  kind: "file",
+  label: name,
+  version: attachmentId ?? "",
+  ...(attachmentId ? { attachmentId } : {}),
+  data: {},
+});
+
 describe("reconcileComposerDraft", () => {
-  const base = { text: "fix", revision: 1 };
+  const base = { text: "fix", revision: 1, items: {} };
   it.each([
     ["shows what another device typed", "fix", "fix the bug", "fix the bug"],
     ["clears a draft another device sent", "fix", "", ""],
@@ -32,30 +52,62 @@ describe("reconcileComposerDraft", () => {
     ["keeps both versions of a word changed twice", "prefix", "fixes", "fixes\n\nprefix"],
     ["keeps an edit when only the settings changed elsewhere", "fax", "fix", "fax"],
   ])("%s", (_name, local, text, expected) => {
-    const remote = { text, revision: 2 };
-    expect(reconcileComposerDraft({ local, base, remote })).toEqual({
-      local: expected,
-      base: remote,
+    const remote = { ...plain(text), revision: 2 };
+    expect(reconcileComposerDraft({ local: plain(local), base, remote })).toEqual({
+      local: plain(expected),
+      base: { text, revision: 2, items: {} },
     });
+  });
+
+  it("merges items by id: additions stay, removals stay, and a finished upload arrives", () => {
+    const chip = (name: string) => formatComposerContextReference(file(name));
+    const agreed = {
+      text: `${chip("kept")} ${chip("dropped")} fix`,
+      revision: 1,
+      items: { file_kept: "", file_dropped: "pending-d" },
+    };
+    const kept = file("kept", "pending-k");
+    const next = reconcileComposerDraft({
+      local: {
+        text: `${chip("kept")} ${chip("dropped")} ${chip("here")} fix`,
+        items: [file("kept"), file("dropped", "pending-d"), file("here")],
+      },
+      base: agreed,
+      remote: {
+        text: `${chip("kept")} ${chip("there")} fix`,
+        revision: 2,
+        items: [kept, file("there", "pending-t")],
+      },
+    }).local;
+    expect(next.items).toEqual([kept, file("there", "pending-t"), file("here")]);
+    expect(next.text).toContain("fix");
+    expect(
+      collectComposerContextReferences(next.text)
+        .map(({ contextId }) => contextId)
+        .sort(),
+    ).toEqual(["file_here", "file_kept", "file_there"]);
   });
 
   it("sees another draft under a revision reused by a restored backup", () => {
-    const remote = { text: "other", revision: base.revision };
-    expect(reconcileComposerDraft({ local: "fix", base, remote }).local).toBe("other");
-    expect(reconcileComposerDraft({ local: "fax", base, remote }).local).toBe("other\n\nfax");
+    const remote = { ...plain("other"), revision: base.revision };
+    const settle = (local: string) =>
+      reconcileComposerDraft({ local: plain(local), base, remote }).local.text;
+    expect(settle("fix")).toBe("other");
+    expect(settle("fax")).toBe("other\n\nfax");
   });
 
   it("keeps the newer text when a restored backup brings back an older draft", () => {
-    const remote = { text: "fix", revision: 1 };
-    const newer = { text: "fix the bug", revision: 5 };
-    expect(reconcileComposerDraft({ local: newer.text, base: newer, remote })).toEqual({
-      local: newer.text,
-      base: remote,
+    const local = plain("fix the bug");
+    const newer = { text: local.text, revision: 5, items: {} };
+    const remote = { ...plain("fix"), revision: 1 };
+    expect(reconcileComposerDraft({ local, base: newer, remote })).toEqual({
+      local,
+      base: { text: "fix", revision: 1, items: {} },
     });
-    const typedSince = { text: "write the docs", revision: 2 };
-    expect(
-      reconcileComposerDraft({ local: newer.text, base: newer, remote: typedSince }).local,
-    ).toBe("write the docs\n\nfix the bug");
+    const typedSince = { ...plain("write the docs"), revision: 2 };
+    expect(reconcileComposerDraft({ local, base: newer, remote: typedSince }).local.text).toBe(
+      "write the docs\n\nfix the bug",
+    );
   });
 });
 
@@ -70,7 +122,11 @@ async function openDevice(
 ) {
   vi.useFakeTimers();
   const registry = AtomRegistry.make();
-  const draftsAtom = Atom.make(drafts).pipe(Atom.keepAlive);
+  const draftsAtom = Atom.make<Record<string, ComposerDraftContent | null>>(
+    Object.fromEntries(
+      Object.entries(drafts).map(([id, text]) => [id, text === null ? null : plain(text)]),
+    ),
+  ).pipe(Atom.keepAlive);
   const newChatsAtom = Atom.make<Record<string, ComposerNewChat>>(
     newChat ? { [key]: newChat } : {},
   ).pipe(Atom.keepAlive);
@@ -82,11 +138,11 @@ async function openDevice(
   const catalogValueAtom = Atom.make(catalogOf([environmentId, { enabled: true }])).pipe(
     Atom.keepAlive,
   );
-  const writes: Array<Omit<ComposerDraftWriteInput, "writeId" | "unanswered">> = [];
+  const writes: Array<{ readonly text: string }> = [];
   const saves: Array<string> = [];
   let busy = false;
   const { text: savedText = "", revision: savedRevision = 0 } = saved[key] ?? {};
-  let server = { threadId, text: savedText, revision: savedRevision };
+  let server: ComposerDraft = { threadId, text: savedText, revision: savedRevision };
   const landedWrites = new Map<string, number>();
   let reply = Promise.withResolvers<void>();
   const sync = startComposerDraftSync({
@@ -104,7 +160,12 @@ async function openDevice(
               .find(({ revision }) => revision > input.baseRevision);
             const applied = (landed?.revision ?? input.baseRevision) === server.revision;
             if (applied) {
-              server = { threadId, text: input.text, revision: server.revision + 1 };
+              server = {
+                ...server,
+                text: input.text,
+                ...(input.items ? { items: input.items as ReadonlyArray<ComposerDraftItem> } : {}),
+                revision: server.revision + 1,
+              };
               landedWrites.set(writeId, server.revision);
             }
             return Effect.promise(() => reply.promise).pipe(
@@ -116,8 +177,8 @@ async function openDevice(
     catalogValueAtom,
     draftsAtom,
     newChatsAtom,
-    apply: (_thread, text, remoteChat) => {
-      registry.update(draftsAtom, (current) => ({ ...current, [key]: text }));
+    apply: (_thread, draft, remoteChat) => {
+      registry.update(draftsAtom, (current) => ({ ...current, [key]: draft }));
       if (remoteChat) {
         registry.update(newChatsAtom, ({ [key]: local }) => ({
           [key]: local ? { ...local, projectId: remoteChat.projectId } : remoteChat,
@@ -133,8 +194,18 @@ async function openDevice(
     sync,
     writes,
     serverText: () => server.text,
-    text: () => registry.get(draftsAtom)[key],
-    type: (text: string | null) => registry.update(draftsAtom, (all) => ({ ...all, [key]: text })),
+    draft: () => registry.get(draftsAtom)[key],
+    text: () => registry.get(draftsAtom)[key]?.text,
+    type: (text: string) =>
+      registry.update(draftsAtom, (all) => ({
+        ...all,
+        [key]: { text, items: all[key]?.items ?? [] },
+      })),
+    attach: (...items: ReadonlyArray<ComposerDraftItem>) =>
+      registry.update(draftsAtom, (all) => ({
+        ...all,
+        [key]: { text: all[key]?.text ?? "", items },
+      })),
     newChat: () => registry.get(newChatsAtom)[key],
     setNewChat: (next: ComposerNewChat) => registry.set(newChatsAtom, { [key]: next }),
     saves,
@@ -248,7 +319,11 @@ describe("startComposerDraftSync", () => {
     using device = await openDevice({}, {});
     device.receive({ snapshot: true, drafts: [{ threadId, text: "fix", revision: 1 }] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(JSON.parse(device.saves.at(-1)!)[key]).toEqual({ text: "fix", revision: 1 });
+    expect(JSON.parse(device.saves.at(-1)!)[key]).toEqual({
+      text: "fix",
+      revision: 1,
+      items: {},
+    });
   });
 
   it.each([
@@ -269,7 +344,9 @@ describe("startComposerDraftSync", () => {
     device.receive({ snapshot: true, drafts: [] });
     device.type("f");
     await vi.advanceTimersByTimeAsync(500);
-    expect(Object.values(JSON.parse(device.saves.at(-1)!)[key].unanswered)).toEqual(["f"]);
+    expect(Object.values(JSON.parse(device.saves.at(-1)!)[key].unanswered)).toEqual([
+      { text: "f", items: {} },
+    ]);
     device.type("fi");
     device.answerWrites();
     await vi.advanceTimersByTimeAsync(400);
@@ -316,14 +393,35 @@ describe("startComposerDraftSync", () => {
     expect(disabled.saves.at(-1)).toBe("{}");
   });
 
-  it("leaves a draft with attachments alone until it is sent", async () => {
+  it("leaves a draft that stays on this device alone until it is sent", async () => {
     const saved = { [key]: { text: "fix", revision: 1 } };
     using device = await openDevice({ [key]: null }, saved);
     device.receive({ snapshot: true, drafts: [{ threadId, text: "fix", revision: 1 }] });
     device.receive({ snapshot: false, drafts: [{ threadId, text: "other", revision: 2 }] });
     await vi.runAllTimersAsync();
-    expect(device.text()).toBeNull();
+    expect(device.draft()).toBeNull();
     expect(device.writes).toEqual([]);
+  });
+
+  it("sends what a draft holds once, and only to a server that keeps it", async () => {
+    using device = await openDevice({}, {});
+    device.answerWrites();
+    device.receive({ snapshot: true, drafts: [] });
+    const notes = file("notes", "pending-n");
+    device.attach(notes);
+    await vi.runAllTimersAsync();
+    expect(device.writes).toEqual([]);
+    device.receive({ snapshot: true, drafts: [], keepsItems: true });
+    await vi.runAllTimersAsync();
+    device.type("read this");
+    await vi.runAllTimersAsync();
+    expect(device.writes).toEqual([
+      { threadId, text: "", items: [notes], baseRevision: 0 },
+      { threadId, text: "read this", baseRevision: 1 },
+    ]);
+    device.receive({ snapshot: true, drafts: [] });
+    await vi.runAllTimersAsync();
+    expect(device.draft()).toEqual({ text: "read this", items: [notes] });
   });
 
   it("signing out of an environment does not clear its drafts on the server", async () => {

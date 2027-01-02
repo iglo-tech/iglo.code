@@ -2,9 +2,11 @@
 
 ## Unsent drafts
 
-Text you leave unsent, in a thread or a new one you haven't started, appears on your other devices and clears everywhere once you send it. A new thread brings its project, model, permissions and workspace. Later edits carry the text and project. Drafts with attachments or context chips stay on their device, as do new threads on a pull request or existing worktree.
+A message you leave unsent, in a thread or a new one you haven't started, appears on your other devices with its images, files and context chips, and clears everywhere once you send it. A new thread brings its project, model, permissions and workspace. Later edits carry the message and project. New threads on a pull request or existing worktree stay on their device.
 
-If you edit a draft on two devices at once, iglo.code joins the changes, or keeps both versions, one after the other, if you changed the same words. Text from another device waits until you pause typing or finish dictating. **Everyone who can send messages on a shared environment sees its drafts.** Guests don't.
+A file that hasn't finished uploading shows on your other devices as **Still on your other device**. You can keep writing there, but to send, let the upload finish on the first device or remove the file. Files in a draft don't expire.
+
+If you edit a draft on two devices at once, iglo.code joins the changes, or keeps both versions, one after the other, if you changed the same words. Attachments added on either device stay, and removed ones stay removed. Text from another device waits until you pause typing or finish dictating. **Everyone who can send messages on a shared environment sees its drafts.** Guests don't.
 
 Stashed prompts and unsent replies on the **Bots** page stay in the browser where you wrote them.
 

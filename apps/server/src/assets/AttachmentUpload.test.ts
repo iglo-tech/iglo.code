@@ -16,11 +16,13 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { docxFixture, docxParagraph } from "../../testkit/docxFixture.ts";
 import { extractedTextPath } from "../attachmentPaths.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { bunExecutable } from "@t3tools/shared/testing/bunExecutable";
 import {
@@ -32,12 +34,14 @@ import {
   deletePendingAttachment,
   FreeDiskBytes,
   issueAttachmentUploadUrl,
+  sweepPendingAttachments,
   storeAttachmentUpload,
   validateAttachmentUploadToken,
 } from "./AttachmentUpload.ts";
 
 const layerTest = AssetSigner.layer.pipe(
   Layer.provideMerge(ServerSecretStore.layer),
+  Layer.provideMerge(Sqlite.layerMemory),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-attachment-upload-" })),
   Layer.provideMerge(
     DocumentText.layer.pipe(
@@ -128,6 +132,40 @@ describe("AttachmentUpload", () => {
         expect(yield* fileSystem.exists(claimed.claimedPaths[1]!)).toBe(false);
       }).pipe(Effect.provide(layerTest)),
   );
+  it.effect("keeps an upload for as long as a draft holds it", () =>
+    Effect.gen(function* () {
+      const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const sql = yield* SqlClient.SqlClient;
+      const upload = Effect.gen(function* () {
+        const issued = yield* issueAttachmentUploadUrl(uploadInput);
+        const claims = yield* validateAttachmentUploadToken(
+          issued.relativeUrl.slice(`${ATTACHMENT_UPLOAD_ROUTE_PREFIX}/`.length),
+        );
+        if (!claims) throw new Error("Expected upload claims");
+        yield* storeAttachmentUpload(claims, new TextEncoder().encode("pixels"));
+        const path = `${attachmentsDir}/${issued.attachmentId}.png`;
+        yield* fileSystem.utimes(path, 0, 0);
+        return { id: issued.attachmentId, path };
+      });
+      const held = yield* upload;
+      const loose = yield* upload;
+      const items = JSON.stringify([{ contextId: "image:a", attachmentId: held.id }]);
+      yield* sql`
+        INSERT INTO composer_drafts (thread_id, text, items_json) VALUES ('new-chat', '', ${items})
+      `;
+      const twoDays = 2 * 24 * 60 * 60 * 1000;
+      yield* sweepPendingAttachments(twoDays);
+      yield* deletePendingAttachment(held.id);
+      expect(yield* fileSystem.exists(loose.path)).toBe(false);
+      expect(yield* fileSystem.exists(held.path)).toBe(true);
+
+      yield* sql`DELETE FROM composer_drafts`;
+      yield* sweepPendingAttachments(twoDays);
+      expect(yield* fileSystem.exists(held.path)).toBe(false);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("rejects tampered and malformed upload tokens", () =>
     Effect.gen(function* () {
       const issued = yield* issueAttachmentUploadUrl(uploadInput);

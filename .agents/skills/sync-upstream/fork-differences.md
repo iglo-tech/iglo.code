@@ -43,7 +43,12 @@ current when an authorized change replaces a decision.
   a flush on `visibilitychange`; the caret kept by its words (`moveCaretWithText`); edits in different places joined (`mergeEdits`); a restored backup cannot hide or overwrite newer text (`doubtful`); and `captain` on a new chat.
   The tables come from the fork-only migration `201_SyncedComposerDrafts`. If upstream merges its own
   `ComposerDrafts` migration, append it under upstream's name with `CREATE TABLE IF NOT EXISTS` and keep 201.
-  Tests: `composerDrafts.test.ts`, `composerDraftSync.test.ts`.
+  Attachments and context chips sync too, which upstream's PR does not do: a draft has `items` beside its text
+  (`items_json`, fork-only migration `202_ComposerDraftItems`), merged by `contextId`. Only the clients read an item's
+  `data`. Servers announce `keepsItems` in the snapshot; without it a client keeps such a draft to itself.
+  The upload sweep moved from `config.ts` to `composerDrafts.ts` and spares files that a draft names
+  (`uploadsHeldByDrafts`); `assets.createUrl` needs the operate scope for an unclaimed upload.
+  Tests: `composerDrafts.test.ts`, `composerDraftSync.test.ts`, `AttachmentUpload.test.ts`.
 - **Voice choices are shared, not per device.** Upstream keeps the transcription destination, raw audio and cleanup
   consent in each browser's localStorage. Here they are client preferences (`voiceAudioChoice`, `voiceRawAudio`,
   `voiceCleanupGrant`) that sync through the server and Fleet, so one consent covers every client.

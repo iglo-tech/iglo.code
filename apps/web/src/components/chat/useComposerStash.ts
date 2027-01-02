@@ -663,6 +663,14 @@ export function useComposerStash(input: {
       });
       return;
     }
+    if (getComposerDraft(composerDraftTarget)?.awaitedItems.length) {
+      toastManager.add({
+        type: "info",
+        title: m(msg("Part of this message is still on your other device.")),
+        description: m(msg("Wait until it loads here, or remove it, then stash again.")),
+      });
+      return;
+    }
     const replyTo = getComposerDraft(composerDraftTarget)?.replyTo;
     // Leading whitespace can be code indentation, so only trailing whitespace is dropped.
     const trimmedPrompt = promptRef.current.trimEnd();

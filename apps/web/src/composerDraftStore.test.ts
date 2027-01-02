@@ -347,7 +347,7 @@ describe("composerDraftStore file attachments", () => {
     store.addFiles(threadRef, [
       { ...makeFile("file-1"), source: { _tag: "pasted-text" as const } },
     ]);
-    store.setFileUpload(threadRef, "file-1", TEST_ENVIRONMENT_ID, "pending-report-pdf");
+    store.setAttachmentUpload(threadRef, "file-1", TEST_ENVIRONMENT_ID, "pending-report-pdf");
 
     const persistApi = useComposerDraftStore.persist as unknown as {
       getOptions: () => {

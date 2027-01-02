@@ -670,7 +670,8 @@ export function useComposerSend(input: ComposerSendInput) {
     if (heldForImages) {
       if ((await heldForImages).status === "cancelled") return;
       const draftAfterHold = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
-      if (!draftAfterHold) return;
+      // Nothing leaves without a file that another device added meanwhile.
+      if (!draftAfterHold || draftAfterHold.awaitedItems.length > 0) return;
       // A dictation sent after leaving the thread carries its transcript outside the draft.
       promptAtSend = detachedOverride ? detachedOverride.prompt : draftAfterHold.prompt;
       if (sendCtx) {

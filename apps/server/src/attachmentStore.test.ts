@@ -78,6 +78,9 @@ describe("attachmentStore", () => {
       const legacySidecarPath = `${pendingFilePath}.txt`;
       const threadPath = NodePath.join(attachmentsDir, `thread-1-${uuid}.png`);
       const partialPath = NodePath.join(attachmentsDir, `${uuid}.part`);
+      const heldId = "pending-00000000-0000-4000-8000-000000000004-rtf";
+      const heldPath = NodePath.join(attachmentsDir, `${heldId}.rtf`);
+      const heldSidecarPath = extractedTextPath(heldPath);
       for (const filePath of [
         pendingPath,
         pendingFilePath,
@@ -85,12 +88,18 @@ describe("attachmentStore", () => {
         legacySidecarPath,
         threadPath,
         partialPath,
+        heldPath,
+        heldSidecarPath,
       ]) {
         NodeFS.writeFileSync(filePath, Buffer.from("pixels"));
         NodeFS.utimesSync(filePath, oldTimeSeconds, oldTimeSeconds);
       }
 
-      expect(sweepStalePendingAttachments({ attachmentsDir, nowMs: now })).toEqual({ deleted: 5 });
+      expect(
+        sweepStalePendingAttachments({ attachmentsDir, nowMs: now, keep: new Set([heldId]) }),
+      ).toEqual({ deleted: 5 });
+      expect(NodeFS.existsSync(heldPath)).toBe(true);
+      expect(NodeFS.existsSync(heldSidecarPath)).toBe(true);
       expect(NodeFS.existsSync(pendingPath)).toBe(false);
       expect(NodeFS.existsSync(pendingFilePath)).toBe(false);
       expect(NodeFS.existsSync(sidecarPath)).toBe(false);

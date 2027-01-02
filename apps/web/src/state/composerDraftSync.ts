@@ -3,8 +3,10 @@ import {
   scopedThreadKey,
   scopeProjectRef,
   scopeThreadRef,
+  parseScopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import {
+  type ComposerDraftContent,
   createComposerDraftAtoms,
   startComposerDraftSync,
 } from "@t3tools/client-runtime/state/composer-draft-sync";
@@ -13,6 +15,7 @@ import {
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { ComposerNewChat } from "@t3tools/contracts/composerDraft";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -24,7 +27,6 @@ import * as Atom from "effect/reactivity/Atom";
 
 import {
   type ComposerThreadDraftState,
-  composerDraftHasNonPromptContent,
   composerTargetKey,
   DraftId,
   type DraftSessionState,
@@ -35,6 +37,8 @@ import { browserLocalStorage } from "../browserStorage";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { getClientSettings } from "../hooks/useSettings";
+import { forgetAttachmentUpload } from "../lib/attachmentUploadQueue";
+import { draftItems, draftWithItems } from "../lib/composerDraftItems";
 import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
 import { retargetDraftWorkspace } from "../lib/retargetDraftWorkspace";
@@ -45,8 +49,40 @@ import { readEnvironment } from "./environments";
 
 const STORAGE_KEY = "t3code:composer-draft-sync:v1";
 
-const textOf = (draft: ComposerThreadDraftState | undefined) =>
-  composerDraftHasNonPromptContent(draft) ? null : (draft?.prompt ?? "");
+const NO_CONTENT: ComposerDraftContent = { text: "", items: [] };
+
+interface ReadContent {
+  readonly draft: ComposerThreadDraftState;
+  readonly environmentId: EnvironmentId;
+  readonly content: ComposerDraftContent;
+}
+let lastRead = new Map<string, ReadContent>();
+
+const sameItemSources = (one: ComposerThreadDraftState, other: ComposerThreadDraftState) =>
+  one.images === other.images &&
+  one.files === other.files &&
+  one.terminalContexts === other.terminalContexts &&
+  one.reviewComments === other.reviewComments &&
+  one.previewAnnotations === other.previewAnnotations &&
+  one.threadContexts === other.threadContexts &&
+  one.environmentContexts === other.environmentContexts &&
+  one.replyTo === other.replyTo &&
+  one.awaitedItems === other.awaitedItems;
+
+/** Runs on every typed character, so it encodes a draft's items again only when they change. */
+function readContent(
+  key: string,
+  draft: ComposerThreadDraftState,
+  environmentId: EnvironmentId,
+): ReadContent {
+  const last = lastRead.get(key);
+  if (last?.draft === draft && last.environmentId === environmentId) return last;
+  const items =
+    last?.environmentId === environmentId && sameItemSources(last.draft, draft)
+      ? last.content.items
+      : draftItems(draft, environmentId);
+  return { draft, environmentId, content: { text: draft.prompt, items } };
+}
 
 function newChatOf(
   session: DraftSessionState,
@@ -79,25 +115,38 @@ function newChatOf(
 
 export const readDrafts = () => {
   const { draftsByThreadKey, draftThreadsByThreadKey } = useComposerDraftStore.getState();
-  const texts: Record<string, string | null> = {};
+  const contents: Record<string, ComposerDraftContent | null> = {};
+  const nextRead = new Map<string, ReadContent>();
+  const contentOf = (draftKey: string, environmentId: EnvironmentId) => {
+    const draft = draftsByThreadKey[draftKey];
+    if (!draft) return NO_CONTENT;
+    const read = readContent(draftKey, draft, environmentId);
+    nextRead.set(draftKey, read);
+    return read.content;
+  };
   const newChats: Record<string, ComposerNewChat> = {};
   for (const [draftId, session] of Object.entries(draftThreadsByThreadKey)) {
     const key = scopedThreadKey(scopeThreadRef(session.environmentId, session.threadId));
     const draft = draftsByThreadKey[draftId];
     if (session.promotedTo) {
-      // Its thread is still being created. Once the text was handed over, other devices drop it
+      // Its thread is still being created. Once the message was handed over, other devices drop it
       // now: this page can close before the thread appears.
-      texts[key] = textOf(draft) === "" ? "" : null;
+      const content = contentOf(draftId, session.environmentId);
+      contents[key] = content.text === "" && content.items.length === 0 ? content : null;
     } else if (session.worktreePath !== null || session.checkoutPullRequest) {
       // A chat on a worktree or pull request already checked out here stays here.
-      texts[key] = null;
+      contents[key] = null;
     } else {
-      texts[key] = textOf(draft);
+      contents[key] = contentOf(draftId, session.environmentId);
       newChats[key] = newChatOf(session, draft);
     }
   }
-  for (const [key, draft] of Object.entries(draftsByThreadKey)) texts[key] = textOf(draft);
-  return { texts, newChats };
+  for (const key of Object.keys(draftsByThreadKey)) {
+    const thread = parseScopedThreadKey(key);
+    if (thread !== null) contents[key] = contentOf(key, thread.environmentId);
+  }
+  lastRead = nextRead;
+  return { contents, newChats };
 };
 
 /** Lists a chat started on another device, with its settings, among the unsent drafts. */
@@ -180,7 +229,11 @@ function keepCaret(draftKey: string, previous: string, next: string) {
   });
 }
 
-function applySyncedDraft(thread: ScopedThreadRef, text: string, newChat?: ComposerNewChat) {
+export function applySyncedDraft(
+  thread: ScopedThreadRef,
+  { text, items }: ComposerDraftContent,
+  newChat?: ComposerNewChat,
+) {
   const store = useComposerDraftStore.getState();
   const draftId = store.getDraftIdByRef(thread);
   if (newChat && draftId === null) addNewChat(thread, newChat);
@@ -189,7 +242,16 @@ function applySyncedDraft(thread: ScopedThreadRef, text: string, newChat?: Compo
     store.getComposerDraft(thread)?.prompt ?? "",
     text,
   );
-  store.setPrompt(thread, text);
+  const before = store.getComposerDraft(thread);
+  store.updateContent(thread, (draft) => ({
+    ...draftWithItems(draft, items, thread.environmentId, thread.threadId),
+    prompt: text,
+  }));
+  const after = useComposerDraftStore.getState().getComposerDraft(thread);
+  const held = new Set([...(after?.images ?? []), ...(after?.files ?? [])].map(({ id }) => id));
+  for (const attachment of [...(before?.images ?? []), ...(before?.files ?? [])]) {
+    if (!held.has(attachment.id)) forgetAttachmentUpload(attachment);
+  }
   if (!newChat || draftId === null) return;
   if (store.getDraftSession(draftId)?.projectId === newChat.projectId) return;
   const projectRef = scopeProjectRef(thread.environmentId, newChat.projectId);
@@ -208,15 +270,15 @@ const isComposing = () =>
 export function isBusy(thread: ScopedThreadRef): boolean {
   const store = useComposerDraftStore.getState();
   const draftId = store.getDraftIdByRef(thread);
-  // Text put in a chat that is being sent would be neither sent nor synced.
+  // Anything put in a chat that is being sent would be neither sent nor synced.
   if (draftId !== null && store.getDraftSession(draftId)?.promotedTo) return true;
   return isComposing() || hasActiveVoiceInput(composerTargetKey(draftId ?? thread));
 }
 
-/** Keeps unsent text in step with the user's other devices; see `startComposerDraftSync`. */
+/** Keeps unsent messages in step with the user's other devices; see `startComposerDraftSync`. */
 export function startWebComposerDraftSync(): void {
   const initial = readDrafts();
-  const draftsAtom = Atom.make(initial.texts).pipe(Atom.keepAlive);
+  const draftsAtom = Atom.make(initial.contents).pipe(Atom.keepAlive);
   const newChatsAtom = Atom.make(initial.newChats).pipe(Atom.keepAlive);
   useComposerDraftStore.subscribe((state, previous) => {
     if (
@@ -225,8 +287,8 @@ export function startWebComposerDraftSync(): void {
     ) {
       return;
     }
-    const { texts, newChats } = readDrafts();
-    appAtomRegistry.set(draftsAtom, texts);
+    const { contents, newChats } = readDrafts();
+    appAtomRegistry.set(draftsAtom, contents);
     appAtomRegistry.set(newChatsAtom, newChats);
   });
   const sync = startComposerDraftSync({

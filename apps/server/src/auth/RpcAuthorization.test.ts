@@ -173,6 +173,37 @@ describe("RPC scope middleware", () => {
   );
 });
 
+it.effect("keeps files of unsent drafts from readers", () =>
+  Effect.gen(function* () {
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (
+          tag,
+        ): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof WS_METHODS.assetsCreateUrl> =>
+          tag !== WS_METHODS.assetsCreateUrl,
+      ),
+    );
+    const handler = group.toLayerHandler(WS_METHODS.assetsCreateUrl, () =>
+      Effect.succeed({ relativeUrl: "/api/assets/token/a.png", expiresAt: 0 }),
+    );
+    const open = (scopes: Parameters<typeof RpcAuthorization.layer>[0], attachmentId: string) =>
+      RpcTest.makeClient(group).pipe(
+        Effect.flatMap((client) =>
+          client[WS_METHODS.assetsCreateUrl]({ resource: { _tag: "attachment", attachmentId } }),
+        ),
+        Effect.provide(Layer.merge(handler, RpcAuthorization.layer(scopes))),
+        Effect.scoped,
+      );
+    const uuid = "00000000-0000-4000-8000-000000000002";
+    const reader = [AuthOrchestrationReadScope];
+    yield* open(reader, `thread-1-${uuid}`);
+    expect(yield* Effect.flip(open(reader, `Pending-${uuid}`))).toMatchObject({
+      requiredPermission: AuthOrchestrationOperateScope,
+    });
+    yield* open([...reader, AuthOrchestrationOperateScope], `pending-${uuid}`);
+  }),
+);
+
 it.effect("allows issue reads but requires a source-control grant before commenting", () =>
   Effect.gen(function* () {
     const tested = [WS_METHODS.issuesList, WS_METHODS.issuesComment] as const;
