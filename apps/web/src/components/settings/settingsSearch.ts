@@ -83,6 +83,8 @@ export interface SettingsSearchItem {
   /** Listed only while the hidden Labs section shows. */
   readonly hiddenOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
+  /** The browser can install the web app, and has not yet. */
+  readonly installableOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
 }
@@ -105,6 +107,7 @@ export interface SettingsSearchAvailability {
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
   readonly hasSecretProvidersEnvironment?: boolean;
+  readonly canInstallApp?: boolean;
 }
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string | Msg>> = {
@@ -1277,6 +1280,13 @@ const SETTINGS_ROWS = [
     desktopOnly: true,
   },
   {
+    id: "install-app",
+    title: msg("Install app"),
+    to: "/settings/about",
+    searchTerms: [msg("home screen shortcut phone tablet desktop standalone pwa")],
+    installableOnly: true,
+  },
+  {
     id: "welcome-page",
     title: msg("Welcome page"),
     to: "/settings/about",
@@ -2131,7 +2141,7 @@ const SETTINGS_SUBSECTIONS = {
   },
   about: {
     title: msg("App"),
-    rows: ["app-version", "update-track", "cli-command", "welcome-page"],
+    rows: ["app-version", "update-track", "cli-command", "install-app", "welcome-page"],
   },
 } satisfies Record<string, { title: string | Msg; rows: SettingsSearchItemId[] }>;
 
@@ -2322,7 +2332,8 @@ export function filterAvailableSettingsSearchItems(
       (!item.phoneAlertHoldOnly || availability.hasPhoneAlertHoldEnvironment === true) &&
       (!item.hiddenOnly || availability.hiddenSettingsVisible === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
-      (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true),
+      (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
+      (!item.installableOnly || availability.canInstallApp === true),
   );
 }
 
