@@ -23,7 +23,7 @@ interface CacheOwner {
  * wrong guess only costs one uncached compaction. Known to run long: OpenCode 1 and Cursor stamp a
  * turn's end rather than its last request.
  */
-export function estimatedPromptCacheLifetimeMs({
+function estimatedPromptCacheLifetimeMs({
   driver,
   model,
   authType,
