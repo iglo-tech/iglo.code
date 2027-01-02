@@ -47,6 +47,7 @@ import { environmentCatalog } from "./connection/catalog";
 import { startDefaultThemeAdoption } from "./hooks/useDefaultTheme";
 import { startEnvironmentThemeRepaint } from "./hooks/useEnvironmentTheme";
 import { startThemeBackground } from "./themeBackground";
+import { startWebComposerDraftSync } from "./state/composerDraftSync";
 import { startHostEnvironmentLookup } from "./state/primaryEnvironment";
 import {
   ensureClientSettingsHydrated,
@@ -375,6 +376,7 @@ export function startAppServices(): AppRouter {
     threadRefsAtom: environmentThreadShells.threadRefsAtom,
     catalogValueAtom: environmentCatalog.catalogValueAtom,
   });
+  startWebComposerDraftSync();
   installIdleThreadPages();
   startMainAppLocationTracking(router);
   startWorkspaceFocus(router);
