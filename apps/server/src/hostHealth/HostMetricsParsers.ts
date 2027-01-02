@@ -489,14 +489,21 @@ export function toDiskMounts(
   });
 }
 
-export function parseDarwinVmStat(output: string): number | null {
+export function parseDarwinVmStat(
+  output: string,
+): { readonly availableBytes: number; readonly compressedBytes?: number } | null {
   const pageSize = /page size of (\d+) bytes/.exec(output)?.[1];
   const free = /^Pages free:\s+(\d+)\./m.exec(output)?.[1];
   const inactive = /^Pages inactive:\s+(\d+)\./m.exec(output)?.[1];
   const speculative = /^Pages speculative:\s+(\d+)\./m.exec(output)?.[1];
+  const compressor = /^Pages occupied by compressor:\s+(\d+)\./m.exec(output)?.[1];
   if (!pageSize || !free || !inactive || !speculative) return null;
-  const available = (Number(free) + Number(inactive) + Number(speculative)) * Number(pageSize);
-  return Number.isSafeInteger(available) && Number(pageSize) > 0 ? available : null;
+  const availableBytes = (Number(free) + Number(inactive) + Number(speculative)) * Number(pageSize);
+  if (!Number.isSafeInteger(availableBytes) || Number(pageSize) <= 0) return null;
+  const compressedBytes = Number(compressor) * Number(pageSize);
+  return Number.isSafeInteger(compressedBytes)
+    ? { availableBytes, compressedBytes }
+    : { availableBytes };
 }
 
 export function parseDarwinSwapUsage(

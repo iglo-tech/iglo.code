@@ -1381,8 +1381,8 @@ current when an authorized change replaces a decision.
   its measured use. `MemoryHigh` on the slice (the memory budget) pushes all jobs to
   swap together so the server and agents keep their RAM. It is lifted once swap is
   nearly full, because throttled jobs would stall without ever reaching the OOM killers.
-  Host health reports `zswapUsedBytes` and the Fleet memory card shows it when there is
-  no zram. Default queue limits scale to the machine (CPU-count concurrency, 75% RAM, 100% CPUs) across all hosts (advisory when without cgroups), with bounded
+  The Fleet memory card shows zswap, zram or macOS compressed memory only when the host
+  reports it. Default queue limits scale to the machine (CPU-count concurrency, 75% RAM, 100% CPUs) across all hosts (advisory when without cgroups), with bounded
   starvation-free backfilling and live host CPU/RAM headroom admission after a
   warmup window when budgets are automatic. Finished jobs wake their thread
   through `message.dispatch` with a command notification. Active, queued, and
